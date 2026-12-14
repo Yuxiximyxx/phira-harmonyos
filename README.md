@@ -49,15 +49,20 @@ This script:
 3. Compiles `libphira.so` (`aarch64-unknown-linux-ohos`, release) using `ohrs build --release --arch aarch`.
 4. Copies `libphira.so` to `phira-ohos/entry/libs/arm64-v8a/libphira.so`, syncs `phira/assets/` into `phira-ohos/entry/src/main/resources/resfile/assets/`, and initializes `phira-ohos/build-profile.json5`.
 
-## Important: Missing Gitignored Runtime Assets
+## Bundled Custom Runtime Assets (`assets-custom/`)
 
-Upstream `phira/.gitignore` excludes proprietary/large asset files (`assets/font.ttf`, `assets/background.jpg`). Before packaging the `.hap` in DevEco Studio, copy `font.ttf` (and any additional release assets) from an official Phira release package into:
+Upstream `phira/.gitignore` excludes `assets/font.ttf` and `assets/background.jpg`. This workspace includes open-source / original replacements under `assets-custom/` so the app boots out of the box with full Chinese/Latin typography and zero black-screen errors:
 
-```text
-phira-ohos/entry/src/main/resources/resfile/assets/
-```
+- `assets-custom/font.ttf`: **Noto Sans SC** (SIL Open Font License, full Simplified Chinese & Latin coverage)
+- `assets-custom/background.jpg`: Original 16:9 dark futuristic rhythm-game menu wallpaper
 
-Otherwise Phira will fail to load `font.ttf` on startup and show a black screen.
+Both `scripts/build_ohos.sh` and the GitHub Actions workflow automatically overlay `assets-custom/` into `phira-ohos/entry/src/main/resources/resfile/assets/`. You can swap either file with your own `.ttf` or `.jpg` at any time.
+
+## Automated `.hap` Build & Releases (GitHub Actions)
+
+The workflow `.github/workflows/build-hap.yml` compiles `libphira.so` and assembles `phira-harmonyos-v0.8.3-arm64-unsigned.hap` using HarmonyOS Command Line Tools 6.0.1 (API 21) and publishes both to **GitHub Releases**.
+
+> **HarmonyOS NEXT Signing Requirement**: Retail HarmonyOS NEXT devices require every `.hap` to be signed with a valid Huawei Developer certificate and device-bound profile (`.p12` + `.cer` + `.p7b`). Sign the released `.hap` with `hap-sign-tool` (see Release notes) or auto-sign in DevEco Studio before installing via `hdc install`.
 
 ## Sign & Run on HarmonyOS Tablet/Device
 

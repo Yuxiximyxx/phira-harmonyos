@@ -1,0 +1,223 @@
+name: Build HarmonyOS HAP & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag to publish (e.g. v0.8.3-ohos). Leave empty to only upload build artifacts."
+        required: false
+        default: "v0.8.3-ohos"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CLT_URL: https://huggingface.co/csukuangfj/harmonyos-commandline-tools/resolve/main/commandline-tools-linux-x64-6.0.1.251.zip
+
+jobs:
+  build-hap:
+    name: Build HarmonyOS NEXT HAP (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download & extract HarmonyOS Command Line Tools 6.0.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/clt"
+          curl -fL --retry 5 --retry-delay 2 "$CLT_URL" -o "$RUNNER_TEMP/clt.zip"
+          unzip -q "$RUNNER_TEMP/clt.zip" -d "$RUNNER_TEMP/clt"
+          rm -f "$RUNNER_TEMP/clt.zip"
+
+          CLT_DIR="$(find "$RUNNER_TEMP/clt" -maxdepth 2 -type d -name "command-line-tools" | head -n 1)"
+          if [[ -z "$CLT_DIR" ]]; then
+            CLT_DIR="$RUNNER_TEMP/clt"
+          fi
+          echo "CLT_DIR=$CLT_DIR" >> "$GITHUB_ENV"
+          echo "DEVECO_SDK_HOME=$CLT_DIR/sdk" >> "$GITHUB_ENV"
+          echo "OHOS_NDK_HOME=$CLT_DIR/sdk/default/openharmony" >> "$GITHUB_ENV"
+          echo "$CLT_DIR/bin" >> "$GITHUB_PATH"
+          echo "$CLT_DIR/tool/node/bin" >> "$GITHUB_PATH"
+          echo "$CLT_DIR/sdk/default/openharmony/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
+
+          ls -la "$CLT_DIR" "$CLT_DIR/sdk/default"
+
+      - name: Link Huawei HMS libopengtx.so into OpenHarmony sysroot
+        run: |
+          SYSROOT_LIB="$OHOS_NDK_HOME/native/sysroot/usr/lib/aarch64-linux-ohos"
+          HMS_LIB="$DEVECO_SDK_HOME/default/hms/native/sysroot/usr/lib/aarch64-linux-ohos/libopengtx.so"
+          if [[ -f "$HMS_LIB" ]]; then
+            cp -f "$HMS_LIB" "$SYSROOT_LIB/libopengtx.so"
+            echo "Copied official HMS libopengtx.so into OpenHarmony sysroot"
+          else
+            ./scripts/gen_opengtx_stub.sh "$OHOS_NDK_HOME"
+          fi
+
+      - name: Setup Rust toolchain (nightly-2026-01-01 + ohos target)
+        run: |
+          rustup toolchain install nightly-2026-01-01 --profile minimal
+          rustup target add aarch64-unknown-linux-ohos --toolchain nightly-2026-01-01
+          rustup default nightly-2026-01-01
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: phira -> target
+          cache-on-failure: "true"
+
+      - name: Install ohrs
+        run: |
+          if ! command -v ohrs >/dev/null 2>&1; then
+            cargo install ohrs --locked
+          fi
+          ohrs --version
+
+      - name: Build libphira.so (aarch64-unknown-linux-ohos, release)
+        env:
+          CMAKE: ${{ env.OHOS_NDK_HOME }}/native/build-tools/cmake/bin/cmake
+          CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos: ${{ env.OHOS_NDK_HOME }}/native/build/cmake/ohos.toolchain.cmake
+          CMAKE_GENERATOR: Ninja
+          CMAKE_MAKE_PROGRAM: ${{ env.OHOS_NDK_HOME }}/native/build-tools/cmake/bin/ninja
+        run: |
+          cd phira/phira
+          ohrs build --release --arch aarch
+          ls -lh dist/arm64-v8a/libphira.so
+
+      - name: Sync libphira.so and runtime assets into phira-ohos
+        run: |
+          mkdir -p phira-ohos/entry/libs/arm64-v8a
+          cp -f phira/phira/dist/arm64-v8a/libphira.so phira-ohos/entry/libs/arm64-v8a/libphira.so
+
+          mkdir -p phira-ohos/entry/src/main/resources/resfile/assets
+          cp -R phira/assets/. phira-ohos/entry/src/main/resources/resfile/assets/
+          if [[ -d assets-custom ]]; then
+            cp -R assets-custom/. phira-ohos/entry/src/main/resources/resfile/assets/
+          fi
+          ls -lh phira-ohos/entry/src/main/resources/resfile/assets/font.ttf \
+                 phira-ohos/entry/src/main/resources/resfile/assets/background.jpg
+
+      - name: Prepare build-profile.json5 for unsigned HAP assembly
+        run: |
+          cat > phira-ohos/build-profile.json5 <<'EOF'
+          {
+            app: {
+              signingConfigs: [],
+              products: [
+                {
+                  name: 'default',
+                  targetSdkVersion: '6.0.1(21)',
+                  compatibleSdkVersion: '6.0.0(20)',
+                  runtimeOS: 'HarmonyOS',
+                  buildOption: {
+                    nativeCompiler: 'BiSheng',
+                    strictMode: {
+                      caseSensitiveCheck: true,
+                      useNormalizedOHMUrl: true,
+                    },
+                  },
+                },
+              ],
+              buildModeSet: [
+                { name: 'debug' },
+                { name: 'release' },
+              ],
+            },
+            modules: [
+              {
+                name: 'entry',
+                srcPath: './entry',
+                targets: [
+                  {
+                    name: 'default',
+                    applyToProducts: ['default'],
+                  },
+                ],
+              },
+            ],
+          }
+          EOF
+
+      - name: Install OHPM dependencies and assemble HAP
+        run: |
+          cd phira-ohos
+          ohpm install --all --registry https://ohpm.openharmony.cn/ohpm/ --strict_ssl true
+          hvigorw clean --no-daemon
+          hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
+          find entry/build -name "*.hap" -exec ls -lh {} \;
+
+      - name: Collect release artifacts
+        run: |
+          mkdir -p release-out
+          HAP_FILE="$(find phira-ohos/entry/build -name "*.hap" | head -n 1)"
+          if [[ -z "$HAP_FILE" ]]; then
+            echo "Error: No .hap file produced!" >&2
+            exit 1
+          fi
+          cp -f "$HAP_FILE" release-out/phira-harmonyos-v0.8.3-arm64-unsigned.hap
+          cp -f phira/phira/dist/arm64-v8a/libphira.so release-out/libphira-arm64-v8a.so
+          sha256sum release-out/* > release-out/SHA256SUMS.txt
+          ls -lh release-out/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: phira-harmonyos-hap
+          path: release-out/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+        run: |
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<'EOF'
+          ## Phira HarmonyOS NEXT (`arm64-v8a`, API 20 / HarmonyOS 6.0)
+
+          ### Included Artifacts
+          - `phira-harmonyos-v0.8.3-arm64-unsigned.hap`: Complete HarmonyOS NEXT HAP package containing:
+            - Native Rust engine `libphira.so` (Phira v0.8.3, `OHAudio`, `XComponent` + EGL + `OpenGTX`, `rustls`, `prpr-avc` FFmpeg BGA)
+            - Bundled runtime assets + open-source CJK font (`Noto Sans SC`, `font.ttf`) + original widescreen menu wallpaper (`background.jpg`)
+          - `libphira-arm64-v8a.so`: Standalone compiled native library for DevEco Studio development
+          - `SHA256SUMS.txt`: SHA-256 checksums
+
+          ### Important: Signing Before Installing on a HarmonyOS NEXT Device
+          HarmonyOS NEXT physical devices enforce mandatory signature verification. Because an automated CI build does not contain your personal Huawei Developer signing certificate or device UDID profile, the `.hap` is distributed unsigned.
+
+          **Option A — Sign & install via `hap-sign-tool` (recommended if you have `.p12`, `.cer`, `.p7b`):**
+          ```bash
+          java -jar hap-sign-tool.jar sign-app \
+            -keyAlias "debugKey" \
+            -signAlg "SHA256withECDSA" \
+            -mode "localSign" \
+            -appCertFile "your_cert.cer" \
+            -profileFile "your_profile.p7b" \
+            -inFile "phira-harmonyos-v0.8.3-arm64-unsigned.hap" \
+            -keystoreFile "your_keystore.p12" \
+            -outFile "phira-harmonyos-v0.8.3-arm64-signed.hap" \
+            -keyPwd "<keyPwd>" \
+            -keystorePwd "<keystorePwd>" \
+            -signCode "1"
+
+          hdc install phira-harmonyos-v0.8.3-arm64-signed.hap
+          ```
+
+          **Option B — Auto-sign & run in DevEco Studio 6.0+:**
+          Clone this repo, download `libphira-arm64-v8a.so` to `phira-ohos/entry/libs/arm64-v8a/libphira.so`, sync `phira/assets/` + `assets-custom/` to `phira-ohos/entry/src/main/resources/resfile/assets/`, open `phira-ohos/` in DevEco Studio, enable **Automatically generate signature**, and click **Run**.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-out/* --clobber
+            gh release edit "$TAG" --title "Phira HarmonyOS NEXT ($TAG)" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" release-out/* \
+              --title "Phira HarmonyOS NEXT ($TAG)" \
+              --notes-file "$NOTES_FILE"
+          fi

@@ -24,11 +24,13 @@ export CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos="$OHOS_NDK_HOME/native/bu
 export CMAKE_GENERATOR="Ninja"
 export CMAKE_MAKE_PROGRAM="$OHOS_NDK_HOME/native/build-tools/cmake/bin/ninja"
 
-# If DevEco Studio's proprietary HMS SDK is not adjacent, ensure link-time libopengtx.so stub exists
-HMS_LIB_DIR="$(dirname "$OHOS_NDK_HOME")/hms/native/sysroot/usr/lib/aarch64-linux-ohos"
-if [[ -d "$HMS_LIB_DIR" ]]; then
-  export RUSTFLAGS="${RUSTFLAGS:-} -L native=$HMS_LIB_DIR"
-elif [[ ! -f "$OHOS_NDK_HOME/native/sysroot/usr/lib/aarch64-linux-ohos/libopengtx.so" ]]; then
+# If DevEco Studio's proprietary HMS SDK is adjacent, copy libopengtx.so into sysroot;
+# otherwise generate a link-time ELF stub.
+HMS_LIB="$OHOS_NDK_HOME/../hms/native/sysroot/usr/lib/aarch64-linux-ohos/libopengtx.so"
+SYSROOT_LIB="$OHOS_NDK_HOME/native/sysroot/usr/lib/aarch64-linux-ohos/libopengtx.so"
+if [[ -f "$HMS_LIB" && ! -f "$SYSROOT_LIB" ]]; then
+  cp -f "$HMS_LIB" "$SYSROOT_LIB"
+elif [[ ! -f "$SYSROOT_LIB" ]]; then
   "$ROOT_DIR/scripts/gen_opengtx_stub.sh" "$OHOS_NDK_HOME"
 fi
 
@@ -58,7 +60,10 @@ echo "==> Copied libphira.so to $SO_DEST"
 ASSETS_DEST="$OHOS_APP_DIR/entry/src/main/resources/resfile/assets"
 mkdir -p "$ASSETS_DEST"
 cp -R "$PHIRA_DIR/assets/." "$ASSETS_DEST/"
-echo "==> Synced assets to $ASSETS_DEST"
+if [[ -d "$ROOT_DIR/assets-custom" ]]; then
+  cp -R "$ROOT_DIR/assets-custom/." "$ASSETS_DEST/"
+fi
+echo "==> Synced assets (+ assets-custom) to $ASSETS_DEST"
 
 if [[ ! -f "$OHOS_APP_DIR/build-profile.json5" && -f "$OHOS_APP_DIR/build-profile-nosigncfg.json5" ]]; then
   cp "$OHOS_APP_DIR/build-profile-nosigncfg.json5" "$OHOS_APP_DIR/build-profile.json5"
