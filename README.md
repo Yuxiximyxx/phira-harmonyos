@@ -1,0 +1,74 @@
+# Phira HarmonyOS NEXT (OpenHarmony) Workspace
+
+Native HarmonyOS NEXT (`aarch64-unknown-linux-ohos`, API 20 / HarmonyOS 6.0) porting workspace for [TeamFlos/phira](https://github.com/TeamFlos/phira) and [TeamFlos/phira-ohos](https://github.com/TeamFlos/phira-ohos).
+
+## Workspace Layout
+
+```text
+phira-ohos-workspace/
+├── phira/                    # Rust core engine (v0.8.3, upstream OHOS NAPI + OHAudio + XComponent/OpenGTX)
+├── phira-ohos/               # HarmonyOS NEXT ArkTS Stage-model project (DevEco Studio)
+│   └── entry/
+│       ├── libs/arm64-v8a/   # Built libphira.so (gitignored)
+│       └── src/main/resources/resfile/assets/  # Bundled runtime assets (gitignored)
+└── scripts/
+    ├── build_ohos.sh         # One-command macOS/Linux build & sync script
+    └── gen_opengtx_stub.sh   # Generates link-time libopengtx.so stub for OpenHarmony Public SDK
+```
+
+## Architecture Highlights
+
+Upstream `phira` (v0.8.3) + `prpr-miniquad` + `sasa` already implement the native HarmonyOS backend:
+
+- **Graphics & Multi-Touch (`prpr-miniquad/src/native/ohos.rs`)**: `XComponent` (`SURFACE`) + EGL RGBA8888 render thread, `OH_Input_AddInputEventInterceptor` (`setInterceptorState`), `OpenGTX` 120–144 Hz LTPO support, `UserInteractive` QoS, and HiLog stdio redirection.
+- **Audio (`sasa` with `features = ["ohos"]`)**: Native `OHAudio` low-latency backend with configurable buffer size (`128`/`256`/`512`) in Phira settings.
+- **Video BGA (`prpr-avc`)**: Automatically downloads prebuilt `aarch64-unknown-linux-ohos` FFmpeg static libraries during `cargo`/`ohrs` build.
+- **Assets & Storage**: Bundled assets are loaded from `/data/storage/el1/bundle/entry/resources/resfile/assets`, and user data/cache/charts are stored under `/data/storage/el2/base`.
+- **NAPI Bridge (`phira-ohos/entry/src/main/rs/libphira/index.d.ts`)**: `registerArktsCallback`, `registerInputboxCallback`, `onInputboxResponse`, `setInterceptorState`, `setInputText`, `setChosenFile`, `markAutoImport`, `processExportFdOhos`, `onForeground`, `onBackground`.
+
+## Prerequisites (macOS Apple Silicon / Linux)
+
+1. **Rust Toolchain** (matches `phira/rust-toolchain.toml`):
+   ```bash
+   rustup toolchain install nightly-2026-01-01 --target aarch64-unknown-linux-ohos
+   cargo install ohrs
+   ```
+2. **OpenHarmony / HarmonyOS SDK (API 20 / 6.0.0+)**:
+   - Either install **DevEco Studio 6.0.0+** (macOS ARM64 default SDK path: `/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony`),
+   - Or extract the OpenHarmony 6.0 Public SDK (`L2-SDK-MAC-M1-PUBLIC.tar.gz`) into `.sdk/openharmony/`.
+
+## Build & Sync
+
+```bash
+./scripts/build_ohos.sh
+```
+
+This script:
+1. Auto-detects `OHOS_NDK_HOME` (or uses your exported `OHOS_NDK_HOME`).
+2. Links Huawei HMS `libopengtx.so` if adjacent, or generates a link-time ELF stub via `scripts/gen_opengtx_stub.sh` when using the OpenHarmony Public SDK.
+3. Compiles `libphira.so` (`aarch64-unknown-linux-ohos`, release) using `ohrs build --release --arch aarch`.
+4. Copies `libphira.so` to `phira-ohos/entry/libs/arm64-v8a/libphira.so`, syncs `phira/assets/` into `phira-ohos/entry/src/main/resources/resfile/assets/`, and initializes `phira-ohos/build-profile.json5`.
+
+## Important: Missing Gitignored Runtime Assets
+
+Upstream `phira/.gitignore` excludes proprietary/large asset files (`assets/font.ttf`, `assets/background.jpg`). Before packaging the `.hap` in DevEco Studio, copy `font.ttf` (and any additional release assets) from an official Phira release package into:
+
+```text
+phira-ohos/entry/src/main/resources/resfile/assets/
+```
+
+Otherwise Phira will fail to load `font.ttf` on startup and show a black screen.
+
+## Sign & Run on HarmonyOS Tablet/Device
+
+1. Open `phira-ohos/` in **DevEco Studio 6.0.0+**.
+2. Go to **File → Project Structure → Signing Configs**, connect your HarmonyOS device, check **Automatically generate signature**, and click **Apply**.
+3. Click **Run** to build, sign, and deploy the `.hap`.
+4. (Optional) Push `.pez` charts via `hdc`:
+   ```bash
+   hdc file send ./test_chart.pez /data/app/el2/100/base/org.flos.phira.hmos.game/haps/entry/files/
+   ```
+
+## License
+
+Based on [TeamFlos/phira](https://github.com/TeamFlos/phira) and [TeamFlos/phira-ohos](https://github.com/TeamFlos/phira-ohos), licensed under **GPL-3.0-only**.

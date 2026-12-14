@@ -1,0 +1,25 @@
+# Local SDK & build artifacts
+/.sdk/
+/phira/target/
+/phira/phira/target/
+/phira/phira/dist/
+/phira/prpr-avc/static-lib/
+/phira/.cargo/config.toml
+/phira/data/
+/phira/cache/
+
+# HarmonyOS DevEco Studio & build outputs
+/phira-ohos/node_modules/
+/phira-ohos/oh_modules/
+/phira-ohos/local.properties
+/phira-ohos/.idea/
+/phira-ohos/.hvigor/
+/phira-ohos/**/build/
+/phira-ohos/build-profile.json5
+/phira-ohos/entry/libs/**/*.so
+/phira-ohos/entry/src/main/resources/resfile/assets/**
+!/phira-ohos/entry/src/main/resources/resfile/assets/.gitkeep
+
+# OS files
+.DS_Store
+._*
