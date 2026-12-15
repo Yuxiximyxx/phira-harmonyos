@@ -3,7 +3,7 @@ use macroquad::prelude::*;
 use nalgebra::Translation2;
 use prpr::{
     core::Matrix,
-    ext::{semi_black, semi_white, RectExt},
+    ext::{semi_white, RectExt},
     ui::{button_hit, rounded_rect_shadow, DRectButton, RectButton, Scroll, ShadowConfig, Ui},
 };
 
@@ -115,31 +115,45 @@ impl Popup {
             self.fader.for_sub(|f| {
                 f.render(ui, t, |ui| {
                     let r = Rect::new(0., 0., r.w, r.h);
+                    let rad = 0.030;
                     let mut cfg = ShadowConfig {
-                        radius: 0.01,
-                        elevation: 0.01,
+                        radius: rad,
+                        elevation: 0.014,
                         ..Default::default()
                     };
                     cfg.base *= alpha;
                     rounded_rect_shadow(ui, r, &cfg);
-                    ui.fill_path(&r.rounded(0.01), Color { a: alpha, ..ui.background() });
+                    let path = r.rounded(rad);
+                    ui.fill_path(
+                        &path,
+                        (
+                            Color::new(0.14, 0.17, 0.24, 0.94 * alpha),
+                            (r.x, r.y),
+                            Color::new(0.09, 0.11, 0.16, 0.96 * alpha),
+                            (r.x, r.bottom()),
+                        ),
+                    );
+                    ui.stroke_path(&path, 0.0024, Color::new(0.80, 0.90, 1.0, 0.28 * alpha));
                     self.scroll.render(ui, |ui| {
                         for (id, (opt, btn)) in self.options.iter_mut().enumerate() {
                             if id != 0 {
-                                ui.fill_rect(Rect::new(0.02, -0.001, r.w - 0.04, 0.002), semi_white(0.7 * alpha));
+                                ui.fill_rect(Rect::new(0.024, -0.001, r.w - 0.048, 0.0018), semi_white(0.12 * alpha));
                             }
                             let r = Rect::new(0., 0., r.w, self.height);
                             btn.set(ui, r);
                             let chosen = id == self.selected;
                             if chosen {
-                                ui.fill_rect(r.feather(-0.007), semi_black(0.4 * alpha));
+                                let hr = r.nonuniform_feather(-0.012, -0.008);
+                                let hp = hr.rounded(hr.h * 0.5);
+                                let ac = ui.accent();
+                                ui.fill_path(&hp, Color::new(ac.r, ac.g, ac.b, 0.88 * alpha));
                             }
                             ui.text(opt.as_str())
-                                .pos(self.left, self.height / 2.)
+                                .pos(self.left + 0.006, self.height / 2.)
                                 .anchor(0., 0.5)
                                 .no_baseline()
-                                .size(self.size)
-                                .max_width(r.w - self.left * 2.)
+                                .size(self.size * 0.94)
+                                .max_width(r.w - self.left * 2. - 0.012)
                                 .color(semi_white(alpha))
                                 .draw();
                             ui.dy(self.height);

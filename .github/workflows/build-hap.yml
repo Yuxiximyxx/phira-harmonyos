@@ -184,10 +184,11 @@ jobs:
           ## Phira HarmonyOS NEXT (`arm64-v8a`, API 20 / HarmonyOS 6.0)
 
           ### Included Artifacts
-          - `phira-harmonyos-v0.8.3-arm64-unsigned.hap`: Complete HarmonyOS NEXT HAP package containing:
-            - Native Rust engine `libphira.so` (Phira v0.8.3, `OHAudio`, `XComponent` + EGL + `OpenGTX`, `rustls`, `prpr-avc` FFmpeg BGA, direct HarmonyOS system font loading with automatic static font fallback)
-            - HarmonyOS 7 Immersive Light (`ohos.arkui.UIMaterial.state = enable`, system-managed optical glass dialogs, `@kit.UIDesignKit` `hdsEffect` interactive point-light feedback) and full-screen game UX compliance (`navigationIndicator` auto-hide, edge-to-edge `expandSafeArea`, localized permissions, `.zip`/`.pez` file open support)
-            - Static **HarmonyOS Sans SC Regular** (`font.ttf`) fallback + original 16:9 menu wallpaper (`background.jpg`)
+          - `phira-harmonyos-__TAG__-arm64-unsigned.hap`: Complete HarmonyOS NEXT HAP package containing:
+            - **Redesigned HarmonyOS 7 Spatial Glass UI**: Full-widescreen Bento home layout (Hero Play card + 2x2 tinted glass Bento cards + floating glass user profile capsule), ambient breathing light shader, floating glass back/MP buttons, frosted glass sidebar tabs with gliding HarmonyOS blue pill, real HarmonyOS capsule Toggle switches, rounded luminous chart cards with capsule difficulty badges, frosted glass dialogs/popups & floating capsule toasts
+            - **Native HarmonyOS System Font**: Loads `/system/fonts/HarmonyOS_Sans_SC_Regular.ttf` / `Medium.ttf` directly (skipping thin-master variable fonts) with static **HarmonyOS Sans SC Regular** fallback
+            - **HarmonyOS 7 Immersive Light & Compliance**: `ohos.arkui.UIMaterial.state = enable`, `@kit.UIDesignKit` `hdsEffect` point-light ArkTS dialogs, `navigationIndicator` auto-hide, edge-to-edge `expandSafeArea`, localized permissions, `.zip`/`.pez` file open support
+            - **Native Rust Core**: Phira v0.8.3 (`OHAudio`, `XComponent` + EGL + `OpenGTX`, `rustls`, `prpr-avc` FFmpeg BGA)
           - `libphira-arm64-v8a.so`: Standalone compiled native library for DevEco Studio development
           - `SHA256SUMS.txt`: SHA-256 checksums
 
@@ -215,12 +216,14 @@ jobs:
           **Option B — Auto-sign & run in DevEco Studio 6.0+:**
           Clone this repo, download `libphira-arm64-v8a.so` to `phira-ohos/entry/libs/arm64-v8a/libphira.so`, sync `phira/assets/` + `assets-custom/` to `phira-ohos/entry/src/main/resources/resfile/assets/`, open `phira-ohos/` in DevEco Studio, enable **Automatically generate signature**, and click **Run**.
           EOF
+          sed -i "s/__TAG__/${TAG}/g" "$NOTES_FILE"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-out/* --clobber
-            gh release edit "$TAG" --title "Phira HarmonyOS NEXT ($TAG)" --notes-file "$NOTES_FILE"
+            gh release edit "$TAG" --draft=false --latest --title "Phira HarmonyOS NEXT ($TAG)" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" release-out/* \
+              --latest \
               --title "Phira HarmonyOS NEXT ($TAG)" \
               --notes-file "$NOTES_FILE"
           fi

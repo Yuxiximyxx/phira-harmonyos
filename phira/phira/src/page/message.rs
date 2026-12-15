@@ -39,6 +39,10 @@ pub struct MessagePage {
 }
 
 impl MessagePage {
+    pub fn title() -> Cow<'static, str> {
+        tl!("label")
+    }
+
     pub fn new(icons: Arc<Icons>, rank_icons: [SafeTexture; 8]) -> Self {
         Self {
             msgs: None,

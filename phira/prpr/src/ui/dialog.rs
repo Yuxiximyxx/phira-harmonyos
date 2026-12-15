@@ -215,12 +215,12 @@ impl Dialog {
     }
 
     pub fn render(&mut self, ui: &mut Ui, t: f32) {
-        ui.fill_rect(ui.screen_rect(), Color::new(0., 0., 0., 0.6));
+        ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, 0.62));
 
         let mh = ui.top * 2. * HEIGHT_RATIO;
-        let s = 0.02;
-        let pad = 0.02;
-        let bh = 0.09;
+        let s = 0.028;
+        let pad = 0.032;
+        let bh = 0.092;
 
         if self.h.is_none() {
             let link_h = self.links.len() as f32 * 0.08;
@@ -231,9 +231,9 @@ impl Dialog {
                     .multiline()
                     .measure()
                     .h
-                    + ui.text(&self.title).size(0.95).no_baseline().measure().h
+                    + ui.text(&self.title).size(0.9).no_baseline().measure().h
                     + bh
-                    + 0.22
+                    + 0.24
                     + link_h)
                     .min(mh),
             );
@@ -242,7 +242,36 @@ impl Dialog {
         wr.x = -wr.w / 2.;
         wr.y = -wr.h / 2.;
         self.window_rect = Some(ui.rect_to_global(wr));
-        ui.fill_path(&wr.rounded(0.01), ui.background());
+        let dlg_rad = 0.044;
+        let dlg_path = wr.rounded(dlg_rad);
+        super::rounded_rect_shadow(
+            ui,
+            wr,
+            &super::ShadowConfig {
+                radius: dlg_rad,
+                elevation: 0.018,
+                base: 0.55,
+            },
+        );
+        ui.fill_path(
+            &dlg_path,
+            (
+                Color::new(0.13, 0.16, 0.23, 0.94),
+                (wr.x, wr.y),
+                Color::new(0.08, 0.10, 0.15, 0.96),
+                (wr.x, wr.bottom()),
+            ),
+        );
+        ui.stroke_path(
+            &dlg_path,
+            0.0028,
+            (
+                Color::new(0.82, 0.91, 1.0, 0.34),
+                (wr.x, wr.y),
+                Color::new(0.60, 0.72, 0.90, 0.10),
+                (wr.x, wr.bottom()),
+            ),
+        );
 
         ui.scope(|ui| {
             let s = 0.01;
@@ -317,7 +346,9 @@ impl Dialog {
                 } else {
                     text.clone()
                 };
-                btn.render_text(ui, r, t, display_text, 0.5, true);
+                btn.config.radius = bh * 0.5;
+                let is_primary = i + 1 == n;
+                btn.render_text(ui, r, t, display_text, 0.48, is_primary);
                 r.x += bw + pad;
             }
         });

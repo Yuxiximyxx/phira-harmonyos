@@ -52,9 +52,9 @@ pub struct ShadowConfig {
 impl Default for ShadowConfig {
     fn default() -> Self {
         Self {
-            elevation: 0.005,
-            radius: 0.005,
-            base: 0.7,
+            elevation: 0.008,
+            radius: 0.028,
+            base: 0.45,
         }
     }
 }

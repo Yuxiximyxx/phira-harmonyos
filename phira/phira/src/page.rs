@@ -347,33 +347,55 @@ impl Fader {
     }
 
     pub fn render_title(&mut self, ui: &mut Ui, t: f32, s: &str) {
-        let tp = ui.back_rect().center().y;
-        let h = ui.text("L").size(1.2).no_baseline().measure_using(&BOLD_FONT).h;
-        ui.scissor(Rect::new(-1., tp - h / 2., 2., h), |ui| {
+        let back = ui.back_rect();
+        let cy = back.center().y;
+        let clip_h = 0.12;
+        ui.scissor(Rect::new(-1., cy - clip_h / 2., 2., clip_h), |ui| {
             let p = self.progress_scaled(t, 1.6);
-            let tp = tp + h * p - h / 2.;
-            let mut x = -0.87;
-            if s == "PHIRA" {
-                x -= ui.back_rect().w;
-            }
-            for c in s.chars() {
-                x += ui
-                    .text(c.to_string())
-                    .pos(x, tp)
-                    .anchor(0., 0.)
-                    .size(1.2)
+            let y = cy + clip_h * p;
+            let is_home = s == "PHIRA";
+            let start_x = if is_home { -0.92 } else { back.right() + 0.032 };
+            let drawn = if is_home {
+                let mut x = start_x;
+                for c in s.chars() {
+                    x += ui
+                        .text(c.to_string())
+                        .pos(x, y)
+                        .anchor(0., 0.5)
+                        .no_baseline()
+                        .size(1.05)
+                        .color(WHITE)
+                        .draw_using(&BOLD_FONT)
+                        .w
+                        + 0.012;
+                }
+                x
+            } else {
+                ui.text(s)
+                    .pos(start_x, y)
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.92)
                     .color(WHITE)
                     .draw_using(&BOLD_FONT)
-                    .w
-                    + 0.012;
-            }
-            if s == "PHIRA" {
-                ui.text(concat!('v', env!("CARGO_PKG_VERSION")))
-                    .pos(x + 0.01, tp + h - 0.027)
-                    .anchor(0., 1.)
-                    .color(semi_white(0.4))
-                    .size(0.5)
-                    .draw_using(&BOLD_FONT);
+                    .right()
+            };
+            if is_home {
+                #[cfg(target_env = "ohos")]
+                let badge_text = concat!("v", env!("CARGO_PKG_VERSION"), " · HarmonyOS");
+                #[cfg(not(target_env = "ohos"))]
+                let badge_text = concat!("v", env!("CARGO_PKG_VERSION"));
+                let mut tx = ui
+                    .text(badge_text)
+                    .pos(drawn + 0.036, y)
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.36)
+                    .color(Color::new(0.76, 0.89, 1.0, 0.92));
+                let m = tx.measure();
+                let pill = Rect::new(m.x - 0.022, y - 0.025, m.w + 0.044, 0.050);
+                tx.ui.glass_panel(pill, pill.h * 0.5, 0.25);
+                tx.draw();
             }
         });
     }

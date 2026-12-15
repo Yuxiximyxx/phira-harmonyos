@@ -337,7 +337,7 @@ impl DRectButton {
             ..self.config
         };
         ui.scope(|ui| {
-            ui.dy((1. - p) * 0.004);
+            ui.dy((1. - p) * 0.003);
             self.build(ui, t, r, |ui, path| {
                 rounded_rect_shadow(ui, r, &config);
                 f(ui, path);
@@ -347,16 +347,26 @@ impl DRectButton {
 
     pub fn render_text<'a>(&mut self, ui: &mut Ui, r: Rect, t: f32, text: impl Into<Cow<'a, str>>, size: f32, chosen: bool) {
         let oh = r.h;
-        self.build(ui, t, r, |ui, path| {
+        let press = 1. - self.progress(t);
+        let rad = self.config.radius.min(r.h * 0.5);
+        self.build(ui, t, r, |ui, _| {
+            let path = r.rounded(rad);
             let ct = r.center();
-            ui.fill_path(&path, if chosen { WHITE } else { semi_black(0.4) });
+            if chosen {
+                let top_c = Color::new(0.24 + press * 0.06, 0.54 + press * 0.06, 0.99, 0.96);
+                let bot_c = Color::new(0.11 + press * 0.05, 0.39 + press * 0.05, 0.94, 0.96);
+                ui.fill_path(&path, (top_c, (r.x, r.y), bot_c, (r.x, r.bottom())));
+                ui.stroke_path(&path, 0.0025, Color::new(0.75, 0.88, 1.0, 0.42 + press * 0.25));
+            } else {
+                ui.glass_card_path(r, &path, press);
+            }
             ui.text(text)
                 .pos(ct.x, ct.y)
                 .anchor(0.5, 0.5)
                 .no_baseline()
                 .size(size * (1. - (1. - r.h / oh).powf(1.3)))
-                .max_width(r.w)
-                .color(if chosen { Color::new(0.3, 0.3, 0.3, 1.) } else { WHITE })
+                .max_width(r.w - 0.02)
+                .color(WHITE)
                 .draw();
         });
     }
@@ -364,15 +374,25 @@ impl DRectButton {
     #[allow(clippy::too_many_arguments)]
     pub fn render_text_color<'a>(&mut self, ui: &mut Ui, r: Rect, t: f32, text: impl Into<Cow<'a, str>>, size: f32, chosen: bool, color: Color) {
         let oh = r.h;
-        self.build(ui, t, r, |ui, path| {
+        let press = 1. - self.progress(t);
+        let rad = self.config.radius.min(r.h * 0.5);
+        self.build(ui, t, r, |ui, _| {
+            let path = r.rounded(rad);
             let ct = r.center();
-            ui.fill_path(&path, if chosen { WHITE } else { semi_black(0.4) });
+            if chosen {
+                let top_c = Color::new(0.24 + press * 0.06, 0.54 + press * 0.06, 0.99, 0.96);
+                let bot_c = Color::new(0.11 + press * 0.05, 0.39 + press * 0.05, 0.94, 0.96);
+                ui.fill_path(&path, (top_c, (r.x, r.y), bot_c, (r.x, r.bottom())));
+                ui.stroke_path(&path, 0.0025, Color::new(0.75, 0.88, 1.0, 0.42 + press * 0.25));
+            } else {
+                ui.glass_card_path(r, &path, press);
+            }
             ui.text(text)
                 .pos(ct.x, ct.y)
                 .anchor(0.5, 0.5)
                 .no_baseline()
                 .size(size * (1. - (1. - r.h / oh).powf(1.3)))
-                .max_width(r.w)
+                .max_width(r.w - 0.02)
                 .color(color)
                 .draw();
         });
@@ -381,15 +401,25 @@ impl DRectButton {
     #[allow(clippy::too_many_arguments)]
     pub fn render_text_left<'a>(&mut self, ui: &mut Ui, r: Rect, t: f32, alpha: f32, text: impl Into<Cow<'a, str>>, size: f32, chosen: bool) {
         let oh = r.h;
-        self.build(ui, t, r, |ui, path| {
-            ui.fill_path(&path, if chosen { WHITE } else { semi_black(0.4) });
+        let press = 1. - self.progress(t);
+        let rad = self.config.radius.min(r.h * 0.5);
+        self.build(ui, t, r, |ui, _| {
+            let path = r.rounded(rad);
+            if chosen {
+                let top_c = Color::new(0.24 + press * 0.06, 0.54 + press * 0.06, 0.99, 0.96);
+                let bot_c = Color::new(0.11 + press * 0.05, 0.39 + press * 0.05, 0.94, 0.96);
+                ui.fill_path(&path, (top_c, (r.x, r.y), bot_c, (r.x, r.bottom())));
+                ui.stroke_path(&path, 0.0025, Color::new(0.75, 0.88, 1.0, 0.42 + press * 0.25));
+            } else {
+                ui.glass_card_path(r, &path, press);
+            }
             ui.text(text)
-                .pos(r.x + 0.02, r.center().y)
+                .pos(r.x + 0.024, r.center().y)
                 .anchor(0., 0.5)
-                .max_width(r.w - 0.04)
+                .max_width(r.w - 0.048)
                 .no_baseline()
                 .size(size * r.h / oh)
-                .color(if chosen { Color::new(0.3, 0.3, 0.3, alpha) } else { semi_white(alpha) })
+                .color(semi_white(alpha))
                 .draw();
         });
     }
@@ -567,18 +597,21 @@ impl Slider {
         let pad = 0.04;
         let size = 0.026;
         let cy = r.center().y;
+        self.btn_dec.config.radius = size;
+        self.btn_inc.config.radius = size;
         self.btn_dec
-            .render_text(ui, Rect::new(r.x - pad - size, cy, 0., 0.).feather(size), t, "-", 0.7, true);
+            .render_text(ui, Rect::new(r.x - pad - size, cy, 0., 0.).feather(size), t, "-", 0.65, false);
         self.btn_inc
-            .render_text(ui, Rect::new(r.right() + pad + size, cy, 0., 0.).feather(size), t, "+", 0.7, true);
+            .render_text(ui, Rect::new(r.right() + pad + size, cy, 0., 0.).feather(size), t, "+", 0.65, false);
         self.rect = ui.rect_to_global(r);
         ui.text(text)
             .pos(r.x - (pad + size) * 2., cy)
             .anchor(1., 0.5)
             .no_baseline()
-            .size(0.6)
+            .size(0.56)
+            .color(semi_white(0.92))
             .draw();
-        let p = (p - self.range.start) / (self.range.end - self.range.start);
+        let p = ((p - self.range.start) / (self.range.end - self.range.start)).clamp(0., 1.);
         let pos = (r.x + r.w * p, cy);
         self.pos = ui.to_global(pos).0;
         use lyon::math::point;
@@ -587,35 +620,38 @@ impl Slider {
             &{
                 let mut p = Path::builder();
                 p.begin(point(r.x, cy));
-                p.line_to(point(pos.0, cy));
-                p.end(false);
-                p.build()
-            },
-            0.02,
-            Color { a: 0.8, ..ui.background() },
-        );
-        ui.stroke_path(
-            &{
-                let mut p = Path::builder();
-                p.begin(point(pos.0, cy));
                 p.line_to(point(r.right(), cy));
                 p.end(false);
                 p.build()
             },
-            0.02,
-            semi_white(0.8),
+            0.014,
+            semi_white(0.18),
         );
+        if p > 0.001 {
+            ui.stroke_path(
+                &{
+                    let mut p = Path::builder();
+                    p.begin(point(r.x, cy));
+                    p.line_to(point(pos.0, cy));
+                    p.end(false);
+                    p.build()
+                },
+                0.014,
+                ui.accent(),
+            );
+        }
         ui.stroke_options = ui.stroke_options.with_line_cap(LineCap::Square);
         rounded_rect_shadow(
             ui,
             Rect::new(pos.0, pos.1, 0., 0.).feather(Self::RADIUS),
             &ShadowConfig {
                 radius: Self::RADIUS,
-                base: 0.7,
-                ..Default::default()
+                elevation: 0.008,
+                base: 0.5,
             },
         );
         ui.fill_circle(pos.0, pos.1, Self::RADIUS, WHITE);
+        ui.stroke_circle(pos.0, pos.1, Self::RADIUS, 0.003, Color::new(0.45, 0.72, 1.0, 0.45));
     }
 }
 
@@ -979,11 +1015,38 @@ impl<'a> Ui<'a> {
     }
 
     pub fn accent(&self) -> Color {
-        Color::from_hex_rgb(0x2196f3)
+        Color::from_hex_rgb(0x317af7)
     }
 
     pub fn background(&self) -> Color {
-        Color::from_hex_rgb(0x2a323c)
+        Color::new(0.10, 0.12, 0.17, 0.90)
+    }
+
+    /// Renders a HarmonyOS 7 inspired frosted optical glass surface with subtle
+    /// top specular sheen and luminous edge highlight.
+    pub fn glass_card_path(&mut self, r: Rect, path: &Path, glow: f32) {
+        let g = glow.clamp(0., 1.);
+        let top_c = Color::new(0.16 + g * 0.08, 0.20 + g * 0.09, 0.28 + g * 0.11, 0.58 + g * 0.10);
+        let bot_c = Color::new(0.08 + g * 0.04, 0.10 + g * 0.05, 0.15 + g * 0.06, 0.74 + g * 0.08);
+        self.fill_path(path, (top_c, (r.x, r.y), bot_c, (r.x, r.bottom())));
+        let sheen_top = Color::new(0.75, 0.88, 1.0, 0.08 + g * 0.08);
+        let sheen_mid = Color::new(0.75, 0.88, 1.0, 0.0);
+        self.fill_path(path, (sheen_top, (r.x, r.y), sheen_mid, (r.x, r.y + r.h * 0.45)));
+        let rim_top = Color::new(0.82, 0.91, 1.0, 0.24 + g * 0.26);
+        let rim_bot = Color::new(0.65, 0.78, 0.95, 0.08 + g * 0.14);
+        self.stroke_path(path, 0.0024, (rim_top, (r.x, r.y), rim_bot, (r.x, r.bottom())));
+    }
+
+    pub fn glass_panel(&mut self, r: Rect, radius: f32, glow: f32) {
+        let path = r.rounded(radius);
+        self.glass_card_path(r, &path, glow);
+    }
+
+    pub fn glass_tint_path(&mut self, r: Rect, path: &Path, tint: Color, glow: f32) {
+        self.glass_card_path(r, path, glow);
+        let top_tint = Color::new(tint.r, tint.g, tint.b, 0.18 + glow * 0.10);
+        let bot_tint = Color::new(tint.r, tint.g, tint.b, 0.02);
+        self.fill_path(path, (top_tint, (r.x, r.y), bot_tint, (r.x, r.bottom())));
     }
 
     pub fn button(&mut self, id: &str, rect: Rect, text: impl Into<String>) -> bool {
@@ -991,18 +1054,13 @@ impl<'a> Ui<'a> {
         STATE.with(|state| {
             let mut state = state.borrow_mut();
             let entry = state.entry(id.to_owned()).or_default();
-            self.fill_path(
-                &rect.rounded(0.01),
-                Color {
-                    a: if entry.is_some() { 0.5 } else { 1. },
-                    ..self.background()
-                },
-            );
+            let glow = if entry.is_some() { 0.85 } else { 0.0 };
+            self.glass_panel(rect, (rect.h * 0.5).min(0.024), glow);
             let ct = rect.center();
             self.text(text)
                 .pos(ct.x, ct.y)
                 .anchor(0.5, 0.5)
-                .max_width(rect.w)
+                .max_width(rect.w - 0.02)
                 .size(0.42)
                 .color(WHITE)
                 .no_baseline()
@@ -1233,21 +1291,22 @@ impl<'a> Ui<'a> {
 
     #[inline]
     pub fn back_rect(&self) -> Rect {
-        Rect::new(-0.97, -self.top + 0.04, 0.08, 0.08)
+        Rect::new(-0.955, -self.top + 0.036, 0.088, 0.088)
     }
 
     #[inline]
     pub fn tab_rects<'b>(&mut self, t: f32, it: impl IntoIterator<Item = (&'b mut DRectButton, Cow<'b, str>, bool)>) {
-        let mut r = Rect::new(-0.92, -self.top + 0.18, 0.2, 0.11);
+        let mut r = Rect::new(-0.92, -self.top + 0.175, 0.21, 0.105);
         for (btn, text, chosen) in it {
-            btn.render_text(self, r, t, text, 0.5, chosen);
-            r.y += 0.125;
+            btn.config.radius = r.h * 0.5;
+            btn.render_text(self, r, t, text, 0.48, chosen);
+            r.y += 0.12;
         }
     }
 
     #[inline]
     pub fn content_rect(&self) -> Rect {
-        Rect::new(-0.7, -self.top + 0.15, 1.67, self.top * 2. - 0.18)
+        Rect::new(-0.68, -self.top + 0.16, 1.635, self.top * 2. - 0.20)
     }
 
     pub fn full_loading<'b>(&mut self, text: impl Into<Cow<'b, str>>, t: f32) {

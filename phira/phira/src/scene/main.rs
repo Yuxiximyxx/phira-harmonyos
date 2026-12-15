@@ -788,31 +788,40 @@ impl Scene for MainScene {
         }
         s.fader.for_sub(|f| f.render_title(ui, s.t, &self.pages.last().unwrap().label()));
 
-        // 3. back
+        // 3. back (HarmonyOS floating frosted glass circular button)
         if self.pages.len() >= 2 {
             let r = ui.back_rect();
             self.btn_back.set(ui, r);
-            let dy = (match self.pages.len() {
+            let p = match self.pages.len() {
                 1 => 1.,
                 2 => s.fader.for_sub(|f| f.progress(s.t)),
                 _ => 0.,
-            } * r.h)
-                .clamp(0., r.h);
-            let ir = Rect::new(r.x, r.y + dy, r.w, r.h);
-            ui.fill_rect(Rect::new(r.x, r.y + dy, r.w, r.h - dy), (*self.icon_back, ir, ScaleType::Fit));
+            }
+            .clamp(0., 1.);
+            let alpha = 1. - p;
+            let dy = p * 0.03;
+            let br = Rect::new(r.x, r.y + dy, r.w, r.h);
+            let glow = if self.btn_back.touching() { 0.85 } else { 0.0 };
+            ui.alpha(alpha, |ui| {
+                ui.glass_panel(br, br.h * 0.5, glow);
+                let ir = br.feather(-0.021);
+                ui.fill_rect(ir, (*self.icon_back, ir, ScaleType::Fit));
+            });
         }
 
         self.pages.last_mut().unwrap().render_top(ui, s)?;
 
         if get_data().config.mp_enabled {
-            let r = 0.06;
-            self.mp_btn_pos.y = self.mp_btn_pos.y.clamp(-ui.top, ui.top);
-            self.mp_btn_pos.x = self.mp_btn_pos.x.clamp(-1., 1.);
-            ui.fill_circle(self.mp_btn_pos.x, self.mp_btn_pos.y, r, ui.background());
-            let r = Rect::new(self.mp_btn_pos.x, self.mp_btn_pos.y, 0., 0.).feather(r);
-            self.mp_btn.set(ui, r);
-            let r = r.feather(-0.02);
-            ui.fill_rect(r, (*self.mp_icon, r));
+            let r = 0.056;
+            self.mp_btn_pos.y = self.mp_btn_pos.y.clamp(-ui.top + r, ui.top - r);
+            self.mp_btn_pos.x = self.mp_btn_pos.x.clamp(-1. + r, 1. - r);
+            let br = Rect::new(self.mp_btn_pos.x, self.mp_btn_pos.y, 0., 0.).feather(r);
+            self.mp_btn.set(ui, br);
+            let glow = if self.mp_btn.touching() { 0.9 } else { 0.15 };
+            ui.glass_panel(br, r, glow);
+            ui.stroke_circle(self.mp_btn_pos.x, self.mp_btn_pos.y, r, 0.0025, Color::new(0.45, 0.72, 1.0, 0.45));
+            let ir = br.feather(-0.02);
+            ui.fill_rect(ir, (*self.mp_icon, ir, ScaleType::Fit));
 
             MP_PANEL.with(|it| {
                 if let Some(panel) = it.borrow_mut().as_mut() {
@@ -901,11 +910,14 @@ uniform sampler2D Texture;
 uniform float time;
 
 void main() {
-    float angle = 0.66;
-    float w = sin(angle) * pos0.y + cos(angle) * pos0.x - time;
-    float t = mod(w, 0.02);
-    float p = step(t, 0.012) * 0.07;
-    gl_FragColor = texture2D(Texture, uv);
-    gl_FragColor += (vec4(1.0) - gl_FragColor) * p;
+    vec4 base = texture2D(Texture, uv);
+    // Subtle HarmonyOS 7 ambient breathing light & soft spatial depth vignette
+    vec2 c1 = vec2(-0.55 + 0.16 * sin(time * 2.0), -0.32 + 0.10 * cos(time * 1.5));
+    vec2 c2 = vec2(0.58 + 0.14 * cos(time * 1.7), 0.30 + 0.12 * sin(time * 1.3));
+    float g1 = exp(-dot(pos0 - c1, pos0 - c1) * 1.65);
+    float g2 = exp(-dot(pos0 - c2, pos0 - c2) * 1.85);
+    vec3 glow = vec3(0.16, 0.44, 0.96) * g1 * 0.14 + vec3(0.24, 0.72, 0.96) * g2 * 0.10;
+    float vig = 1.0 - smoothstep(0.55, 1.55, length(pos0)) * 0.24;
+    gl_FragColor = vec4(clamp(base.rgb * vig + glow, 0.0, 1.0), base.a);
 }"#;
 }

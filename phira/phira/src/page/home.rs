@@ -149,11 +149,11 @@ impl HomePage {
         let mut res = Self {
             icons: Arc::clone(&icons),
 
-            btn_play: DRectButton::new().with_delta(-0.01).no_sound(),
-            btn_event: DRectButton::new().with_elevation(0.002).no_sound(),
-            btn_respack: DRectButton::new().with_elevation(0.002).no_sound(),
-            btn_msg: DRectButton::new().with_radius(0.008).with_delta(-0.003).with_elevation(0.002),
-            btn_settings: DRectButton::new().with_radius(0.008).with_delta(-0.003).with_elevation(0.002),
+            btn_play: DRectButton::new().with_radius(0.042).with_delta(-0.008).with_elevation(0.012).no_sound(),
+            btn_event: DRectButton::new().with_radius(0.034).with_delta(-0.004).with_elevation(0.008).no_sound(),
+            btn_respack: DRectButton::new().with_radius(0.034).with_delta(-0.004).with_elevation(0.008).no_sound(),
+            btn_msg: DRectButton::new().with_radius(0.034).with_delta(-0.004).with_elevation(0.008),
+            btn_settings: DRectButton::new().with_radius(0.034).with_delta(-0.004).with_elevation(0.008),
             btn_user: DRectButton::new().with_delta(-0.003),
 
             next_page: None,
@@ -290,96 +290,204 @@ impl HomePage {
 
     fn render_not_char(&mut self, ui: &mut Ui, s: &mut SharedState) {
         let t = s.t;
+        let has_char = self.char_illu.is_some();
 
-        let pad = 0.04;
-        // play button
-        let r = Rect::new(0., -0.33, 0.83, 0.45);
-        let mat = self.btn_play_3d.now(ui, r, t);
-        let top = ui.with_gl(mat, |ui| {
+        let top_y = -ui.top + 0.178;
+        let bot_y = ui.top - 0.068;
+        let avail_h = (bot_y - top_y).max(0.56);
+        let bento_h = avail_h.min(0.84);
+        let bento_y = top_y + (avail_h - bento_h) * 0.46;
+        let gap = 0.032;
+
+        let (play_r, grid_x, grid_y, grid_w, grid_h) = if has_char {
+            let play_h = bento_h * 0.54;
+            (
+                Rect::new(0.0, bento_y, 0.92, play_h),
+                0.0,
+                bento_y + play_h + gap,
+                0.92,
+                bento_h - play_h - gap,
+            )
+        } else {
+            let hero_w = 1.02;
+            let gx = -0.92 + hero_w + gap;
+            (
+                Rect::new(-0.92, bento_y, hero_w, bento_h),
+                gx,
+                bento_y,
+                0.92 - gx,
+                bento_h,
+            )
+        };
+
+        // 1. Hero Play Card (HarmonyOS 7 Spatial Glass Hero)
+        let mat = self.btn_play_3d.now(ui, play_r, t);
+        let play_press = 1. - self.btn_play.progress(t);
+        ui.with_gl(mat, |ui| {
             s.render_fader(ui, |ui| {
-                let top = r.bottom() + 0.02;
                 let rad = self.btn_play.config.radius;
-                self.btn_play.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.4));
+                self.btn_play.render_shadow(ui, play_r, t, |ui, path| {
+                    ui.glass_tint_path(play_r, &path, Color::from_hex_rgb(0x317af7), play_press);
                     if let Some(cur) = &self.board_tex {
                         let p = (t - self.board_last_time) / BOARD_TRANSIT_TIME;
                         if p > 1. {
                             self.board_tex_last = None;
-                            ui.fill_path(&path, (**cur, r));
+                            ui.fill_path(&path, (**cur, play_r));
                         } else if let Some(last) = &self.board_tex_last {
                             let (cur, last) = if self.board_dir { (last, cur) } else { (cur, last) };
                             let p = 1. - (1. - p).powi(3);
                             let p = if self.board_dir { 1. - p } else { p };
-                            clip_rounded_rect(ui, r, rad, |ui| {
-                                let mut nr = r;
-                                nr.h = r.h * (1. - p);
+                            clip_rounded_rect(ui, play_r, rad, |ui| {
+                                let mut nr = play_r;
+                                nr.h = play_r.h * (1. - p);
                                 ui.fill_rect(nr, (**last, nr));
 
-                                nr.h = r.h * p;
-                                nr.y = r.bottom() - nr.h;
+                                nr.h = play_r.h * p;
+                                nr.y = play_r.bottom() - nr.h;
                                 ui.fill_rect(nr, (**cur, nr));
                             });
                         } else {
-                            ui.fill_path(&path, (**cur, r, ScaleType::CropCenter, semi_white(p)));
+                            ui.fill_path(&path, (**cur, play_r, ScaleType::CropCenter, semi_white(p)));
                         }
+                    } else {
+                        // Clean optical ambient highlight when no local chart cover is loaded yet
+                        ui.fill_path(
+                            &path,
+                            (
+                                Color::new(0.18, 0.44, 0.96, 0.28),
+                                (play_r.x, play_r.y),
+                                Color::new(0.06, 0.14, 0.30, 0.10),
+                                (play_r.right(), play_r.bottom()),
+                            ),
+                        );
                     }
-                    ui.fill_path(&path, (semi_black(0.7), (r.x, r.y), Color::default(), (r.x + 0.6, r.y)));
-                    ui.text(tl!("play")).pos(r.x + pad, r.y + pad).draw();
-                    let r = Rect::new(r.x + 0.02, r.bottom() - 0.18, 0.17, 0.17);
-                    ui.fill_rect(r, (*self.icons.play, r, ScaleType::Fit, semi_white(0.6)));
+                    // Bottom optical scrim for razor-sharp typography contrast
+                    ui.fill_path(
+                        &path,
+                        (
+                            Color::new(0.05, 0.08, 0.14, 0.08),
+                            (play_r.x, play_r.y + play_r.h * 0.25),
+                            Color::new(0.04, 0.06, 0.11, 0.82),
+                            (play_r.x, play_r.bottom()),
+                        ),
+                    );
+                    // Top-down specular sheen & luminous HarmonyOS edge rim
+                    ui.fill_path(
+                        &path,
+                        (
+                            Color::new(0.80, 0.92, 1.0, 0.10 + play_press * 0.08),
+                            (play_r.x, play_r.y),
+                            Color::new(0.80, 0.92, 1.0, 0.0),
+                            (play_r.x, play_r.y + play_r.h * 0.35),
+                        ),
+                    );
+                    ui.stroke_path(
+                        &path,
+                        0.0028,
+                        (
+                            Color::new(0.82, 0.92, 1.0, 0.36 + play_press * 0.28),
+                            (play_r.x, play_r.y),
+                            Color::new(0.55, 0.72, 0.98, 0.12 + play_press * 0.16),
+                            (play_r.x, play_r.bottom()),
+                        ),
+                    );
+
+                    // Bottom-left bold title
+                    let pad = 0.048;
+                    ui.text(tl!("play"))
+                        .pos(play_r.x + pad, play_r.bottom() - pad)
+                        .anchor(0., 1.)
+                        .size(if has_char { 1.0 } else { 1.22 })
+                        .color(WHITE)
+                        .draw_using(&BOLD_FONT);
+
+                    // Bottom-right HarmonyOS Brand Blue glowing Play Capsule
+                    let pill_h = 0.104;
+                    let pill_w = 0.156;
+                    let pill = Rect::new(play_r.right() - pad - pill_w, play_r.bottom() - pad - pill_h + 0.004, pill_w, pill_h);
+                    let pill_path = pill.rounded(pill_h * 0.5);
+                    ui.fill_path(
+                        &pill_path,
+                        (
+                            Color::new(0.26, 0.58, 1.0, 0.96),
+                            (pill.x, pill.y),
+                            Color::new(0.11, 0.40, 0.95, 0.96),
+                            (pill.x, pill.bottom()),
+                        ),
+                    );
+                    ui.stroke_path(&pill_path, 0.0024, Color::new(0.82, 0.93, 1.0, 0.55));
+                    let ir = Rect::new(pill.center().x, pill.center().y, 0., 0.).feather(0.032);
+                    ui.fill_rect(ir, (*self.icons.play, ir, ScaleType::Fit, WHITE));
                 });
-                top + 0.03
-            })
+            });
         });
 
-        let text_and_icon = |s: &mut SharedState, ui: &mut Ui, r: Rect, btn: &mut DRectButton, text, icon| {
-            let ow = r.w;
+        // 2. Spatial Bento Cards (Event, Respack, Messages, Settings)
+        let bento_card = |s: &mut SharedState,
+                          ui: &mut Ui,
+                          r: Rect,
+                          btn: &mut DRectButton,
+                          title: Cow<'static, str>,
+                          icon: Texture2D,
+                          tint: Color,
+                          has_badge: bool| {
+            let press = 1. - btn.progress(t);
             s.render_fader(ui, |ui| {
                 btn.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.4));
-                    let ir = Rect::new(r.x + 0.02, r.bottom() - 0.08, 0.14, 0.14);
-                    ui.text(text).pos(r.x + 0.026, r.y + 0.026).size(0.7 * r.w / ow).draw();
-                    ui.fill_rect(
-                        {
-                            let mut ir = ir;
-                            ir.h = ir.h.min(r.bottom() - ir.y);
-                            ir
-                        },
-                        (icon, ir, ScaleType::Fit, semi_white(0.4)),
-                    );
+                    ui.glass_tint_path(r, &path, tint, press);
+                    // Circular frosted icon badge in top-left
+                    let icon_rad = (r.h * 0.175).clamp(0.036, 0.052);
+                    let pad = 0.034;
+                    let icx = r.x + pad + icon_rad;
+                    let icy = r.y + pad + icon_rad;
+                    ui.fill_circle(icx, icy, icon_rad, Color::new(tint.r, tint.g, tint.b, 0.28 + press * 0.12));
+                    ui.stroke_circle(icx, icy, icon_rad, 0.0022, Color::new(0.85, 0.93, 1.0, 0.32));
+                    let ir = Rect::new(icx, icy, 0., 0.).feather(icon_rad * 0.58);
+                    ui.fill_rect(ir, (icon, ir, ScaleType::Fit, WHITE));
+
+                    if has_badge {
+                        let bx = r.right() - 0.036;
+                        let by = r.y + 0.036;
+                        ui.fill_circle(bx, by, 0.015, Color::new(1.0, 0.30, 0.30, 0.30));
+                        ui.fill_circle(bx, by, 0.009, Color::from_hex_rgb(0xff3b30));
+                    }
+
+                    // Crisp localized label in bottom-left
+                    ui.text(title)
+                        .pos(r.x + pad, r.bottom() - pad)
+                        .anchor(0., 1.)
+                        .size(if has_char { 0.52 } else { 0.62 })
+                        .max_width(r.w - pad * 2.)
+                        .color(WHITE)
+                        .draw_using(&BOLD_FONT);
                 });
             });
         };
 
-        let mat = self.btn_other_3d.now(ui, Rect::new(0., top - 0.4, 0.83, 0.23), t);
+        let mat = self.btn_other_3d.now(ui, Rect::new(grid_x, grid_y, grid_w, grid_h), t);
         ui.with_gl(mat, |ui| {
-            let r = Rect::new(0., top, 0.38, 0.23);
-            text_and_icon(s, ui, r, &mut self.btn_event, tl!("event"), *self.icons.medal);
-
-            let r = Rect::new(r.right() + 0.02, top, 0.29, 0.23);
-            text_and_icon(s, ui, r, &mut self.btn_respack, tl!("respack"), *self.icons.respack);
-
-            let lf = r.right() + 0.02;
-
-            s.render_fader(ui, |ui| {
-                let r = Rect::new(lf, top, 0.11, 0.11);
-                self.btn_msg.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.4));
-                    let r = r.feather(-0.01);
-                    ui.fill_rect(r, (*self.icons.msg, r, ScaleType::Fit));
-                    if self.has_new {
-                        let pad = 0.007;
-                        ui.fill_circle(r.right() - pad, r.y + pad, 0.01, RED);
-                    }
-                });
-
-                let r = Rect::new(lf, top + 0.12, 0.11, 0.11);
-                self.btn_settings.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.4));
-                    let r = r.feather(0.004);
-                    ui.fill_rect(r, (*self.icons.settings, r, ScaleType::Fit));
-                });
-            });
+            if has_char {
+                let cw = (grid_w - gap * 3.) / 4.;
+                let r1 = Rect::new(grid_x, grid_y, cw, grid_h);
+                bento_card(s, ui, r1, &mut self.btn_event, tl!("event"), *self.icons.medal, Color::from_hex_rgb(0x38bdf8), false);
+                let r2 = Rect::new(r1.right() + gap, grid_y, cw, grid_h);
+                bento_card(s, ui, r2, &mut self.btn_respack, tl!("respack"), *self.icons.respack, Color::from_hex_rgb(0x818cf8), false);
+                let r3 = Rect::new(r2.right() + gap, grid_y, cw, grid_h);
+                bento_card(s, ui, r3, &mut self.btn_msg, MessagePage::title(), *self.icons.msg, Color::from_hex_rgb(0x34d399), self.has_new);
+                let r4 = Rect::new(r3.right() + gap, grid_y, cw, grid_h);
+                bento_card(s, ui, r4, &mut self.btn_settings, SettingsPage::title(), *self.icons.settings, Color::from_hex_rgb(0x317af7), false);
+            } else {
+                let cw = (grid_w - gap) * 0.5;
+                let ch = (grid_h - gap) * 0.5;
+                let r1 = Rect::new(grid_x, grid_y, cw, ch);
+                bento_card(s, ui, r1, &mut self.btn_event, tl!("event"), *self.icons.medal, Color::from_hex_rgb(0x38bdf8), false);
+                let r2 = Rect::new(grid_x + cw + gap, grid_y, cw, ch);
+                bento_card(s, ui, r2, &mut self.btn_respack, tl!("respack"), *self.icons.respack, Color::from_hex_rgb(0x818cf8), false);
+                let r3 = Rect::new(grid_x, grid_y + ch + gap, cw, ch);
+                bento_card(s, ui, r3, &mut self.btn_msg, MessagePage::title(), *self.icons.msg, Color::from_hex_rgb(0x34d399), self.has_new);
+                let r4 = Rect::new(grid_x + cw + gap, grid_y + ch + gap, cw, ch);
+                bento_card(s, ui, r4, &mut self.btn_settings, SettingsPage::title(), *self.icons.settings, Color::from_hex_rgb(0x317af7), false);
+            }
         });
     }
 }
@@ -840,15 +948,28 @@ impl Page for HomePage {
 
         s.fader.roll_back();
         s.render_fader(ui, |ui| {
-            let rad = 0.05;
-            let ct = (0.92, -ui.top + 0.08);
-            self.btn_user.config.radius = rad;
-            let r = Rect::new(ct.0, ct.1, 0., 0.).feather(rad);
-            self.btn_user.build(ui, t, r, |ui, _| {
+            let cy = ui.back_rect().center().y;
+            let pill_h = 0.096;
+            let avatar_r = 0.036;
+            let text_w = if let Some(me) = &get_data().me {
+                let nw = ui.text(&me.name).size(0.50).measure().w;
+                let rw = ui.text(format!("RKS {:.2}", me.rks)).size(0.34).measure().w;
+                nw.max(rw).clamp(0.14, 0.36)
+            } else {
+                ui.text(tl!("not-logged-in")).size(0.48).measure().w.clamp(0.14, 0.32)
+            };
+            let pill_w = text_w + avatar_r * 2. + 0.072;
+            let pill = Rect::new(0.955 - pill_w, cy - pill_h * 0.5, pill_w, pill_h);
+            self.btn_user.config.radius = pill_h * 0.5;
+            let press = 1. - self.btn_user.progress(t);
+            self.btn_user.build(ui, t, pill, |ui, path| {
+                ui.glass_card_path(pill, &path, press);
+                let av_cx = pill.right() - pill_h * 0.5;
+                let av_cy = cy;
                 ui.avatar(
-                    ct.0,
-                    ct.1,
-                    r.w / 2.,
+                    av_cx,
+                    av_cy,
+                    avatar_r,
                     t,
                     get_data()
                         .me
@@ -856,24 +977,31 @@ impl Page for HomePage {
                         .map(|user| UserManager::opt_avatar(user.id, &self.icons.user))
                         .unwrap_or(Err(self.icons.user.clone())),
                 );
+                let rt = av_cx - avatar_r - 0.024;
+                if let Some(me) = &get_data().me {
+                    ui.text(&me.name)
+                        .pos(rt, cy - 0.002)
+                        .anchor(1., 1.)
+                        .size(0.50)
+                        .max_width(text_w)
+                        .color(WHITE)
+                        .draw();
+                    ui.text(format!("RKS {:.2}", me.rks))
+                        .pos(rt, cy + 0.006)
+                        .anchor(1., 0.)
+                        .size(0.34)
+                        .color(Color::new(0.56, 0.80, 1.0, 0.92))
+                        .draw();
+                } else {
+                    ui.text(tl!("not-logged-in"))
+                        .pos(rt, cy)
+                        .anchor(1., 0.5)
+                        .no_baseline()
+                        .size(0.48)
+                        .color(semi_white(0.92))
+                        .draw();
+                }
             });
-            let rt = ct.0 - rad - 0.02;
-            if let Some(me) = &get_data().me {
-                ui.text(&me.name).pos(rt, r.center().y + 0.002).anchor(1., 1.).size(0.6).draw();
-                ui.text(format!("RKS {:.2}", me.rks))
-                    .pos(rt, r.center().y + 0.008)
-                    .anchor(1., 0.)
-                    .size(0.4)
-                    .color(semi_white(0.6))
-                    .draw();
-            } else {
-                ui.text(tl!("not-logged-in"))
-                    .pos(rt, r.center().y)
-                    .anchor(1., 0.5)
-                    .no_baseline()
-                    .size(0.6)
-                    .draw();
-            }
 
             #[cfg(feature = "hykb")]
             {

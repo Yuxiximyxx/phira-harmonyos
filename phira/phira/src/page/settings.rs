@@ -159,6 +159,10 @@ pub struct SettingsPage {
 impl SettingsPage {
     const SAVE_TIME: f32 = 0.5;
 
+    pub fn title() -> Cow<'static, str> {
+        tl!("label")
+    }
+
     pub fn new(icon: SafeTexture, icon_lang: SafeTexture) -> Self {
         Self {
             list_general: GeneralList::new(icon_lang),
@@ -393,13 +397,44 @@ fn render_title<'a>(ui: &mut Ui, title: impl Into<Cow<'a, str>>, subtitle: Optio
 
 #[inline]
 fn render_switch(ui: &mut Ui, r: Rect, t: f32, btn: &mut DRectButton, on: bool) {
-    btn.render_text(ui, r, t, if on { ttl!("switch-on") } else { ttl!("switch-off") }, 0.5, on);
+    // HarmonyOS capsule Toggle switch
+    let track_w = 0.132;
+    let track_h = 0.066;
+    let track = Rect::new(r.right() - track_w, r.center().y - track_h * 0.5, track_w, track_h);
+    let rad = track_h * 0.5;
+    btn.config.radius = rad;
+    let press = 1. - btn.progress(t);
+    btn.build(ui, t, track, |ui, path| {
+        if on {
+            ui.fill_path(
+                &path,
+                (
+                    Color::new(0.24 + press * 0.06, 0.55 + press * 0.06, 1.0, 0.98),
+                    (track.x, track.y),
+                    Color::new(0.11 + press * 0.05, 0.40 + press * 0.05, 0.95, 0.98),
+                    (track.x, track.bottom()),
+                ),
+            );
+            ui.stroke_path(&path, 0.0022, Color::new(0.78, 0.90, 1.0, 0.50));
+        } else {
+            ui.fill_path(&path, Color::new(1.0, 1.0, 1.0, 0.15 + press * 0.08));
+            ui.stroke_path(&path, 0.0022, Color::new(1.0, 1.0, 1.0, 0.26 + press * 0.18));
+        }
+        let knob_r = track_h * 0.39;
+        let knob_cx = if on {
+            track.right() - track_h * 0.5
+        } else {
+            track.x + track_h * 0.5
+        };
+        let knob_cy = track.center().y;
+        ui.fill_circle(knob_cx, knob_cy, knob_r, WHITE);
+    });
 }
 
 #[inline]
 fn right_rect(w: f32) -> Rect {
-    let rh = ITEM_HEIGHT * 2. / 3.;
-    Rect::new(w - 0.3, (ITEM_HEIGHT - rh) / 2., INTERACT_WIDTH, rh)
+    let rh = ITEM_HEIGHT * 0.62;
+    Rect::new(w - 0.30, (ITEM_HEIGHT - rh) / 2., INTERACT_WIDTH, rh)
 }
 
 struct GeneralList {

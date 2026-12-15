@@ -509,8 +509,10 @@ impl ChartsView {
 
                             let item = &mut charts[id as usize];
 
+                            item.btn.config.radius = 0.028;
+                            let press = 1. - item.btn.progress(t);
                             item.btn.render_shadow(ui, r, t, |ui, path| {
-                                let selected_color = Color::from_rgba(30, 136, 229, 255);
+                                let selected_color = ui.accent();
 
                                 if let Some(chart) = &mut item.chart {
                                     let selected = self.multi_select.as_ref().and_then(|set| {
@@ -518,7 +520,7 @@ impl ChartsView {
                                         set.iter().position(|it| it == &chart_ref)
                                     });
                                     if selected.is_some() {
-                                        ui.fill_path(&r.feather(0.008).rounded(0.003), selected_color);
+                                        ui.fill_path(&r.feather(0.008).rounded(0.032), selected_color);
                                     }
 
                                     chart.illu.notify();
@@ -536,7 +538,25 @@ impl ChartsView {
                                         }
                                     }
 
-                                    ui.fill_path(&path, (semi_black(0.4 * c.a), (0., 0.), semi_black(0.8 * c.a), (0., ch)));
+                                    ui.fill_path(
+                                        &path,
+                                        (
+                                            Color::new(0.04, 0.06, 0.11, 0.18 * c.a),
+                                            (0., 0.),
+                                            Color::new(0.04, 0.06, 0.11, 0.84 * c.a),
+                                            (0., ch),
+                                        ),
+                                    );
+                                    ui.stroke_path(
+                                        &path,
+                                        0.0022,
+                                        (
+                                            Color::new(0.84, 0.92, 1.0, (0.26 + press * 0.30) * c.a),
+                                            (r.x, r.y),
+                                            Color::new(0.60, 0.72, 0.92, (0.08 + press * 0.14) * c.a),
+                                            (r.x, r.bottom()),
+                                        ),
+                                    );
 
                                     let info = &chart.info;
                                     let mut level = info.level.clone();
@@ -546,25 +566,22 @@ impl ChartsView {
                                     }
                                     let mut t = ui
                                         .text(level)
-                                        .pos(r.right() - 0.016, r.y + 0.016)
+                                        .pos(r.right() - 0.022, r.y + 0.020)
                                         .max_width(r.w * 2. / 3.)
                                         .anchor(1., 0.)
-                                        .size(0.52 * r.w / cw)
+                                        .size(0.48 * r.w / cw)
                                         .color(c);
                                     let ms = t.measure();
-                                    t.ui.fill_path(
-                                        &ms.feather(0.008).rounded(0.01),
-                                        Color {
-                                            a: c.a * 0.7,
-                                            ..t.ui.background()
-                                        },
-                                    );
+                                    let badge = ms.nonuniform_feather(0.014, 0.008);
+                                    let badge_path = badge.rounded(badge.h * 0.5);
+                                    t.ui.fill_path(&badge_path, Color::new(0.08, 0.11, 0.18, c.a * 0.78));
+                                    t.ui.stroke_path(&badge_path, 0.0018, Color::new(0.78, 0.88, 1.0, c.a * 0.32));
                                     t.draw();
                                     ui.text(&info.name)
-                                        .pos(r.x + 0.01, r.bottom() - 0.02)
-                                        .max_width(r.w)
+                                        .pos(r.x + 0.018, r.bottom() - 0.020)
+                                        .max_width(r.w - 0.036)
                                         .anchor(0., 1.)
-                                        .size(0.6 * r.w / cw)
+                                        .size(0.56 * r.w / cw)
                                         .color(c)
                                         .draw();
                                     if let Some(symbol) = item.symbol {

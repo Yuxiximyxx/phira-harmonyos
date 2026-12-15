@@ -138,26 +138,56 @@ impl BillBoard {
             let tp = tp + msg.position * rh;
             let mut tx = ui
                 .text(&msg.content)
-                .pos(rt - pd, tp + h / 2.)
+                .pos(rt - pd * 1.4, tp + h / 2.)
                 .anchor(1., 0.5)
                 .no_baseline()
-                .size(0.64)
+                .size(0.56)
                 .max_width(0.8);
             let r = tx.measure();
-            let mut r = Rect::new(r.x - pd - h, tp, r.w + pd * 2. + h, h);
-            msg.width = r.w + 0.2;
-            tx.ui.fill_rect(r, msg.kind.color());
-            if t < msg.end_time {
-                tx.ui.fill_rect(
-                    Rect::new(r.x, r.bottom() - 0.01, r.w * (1. - (t - msg.time) / (msg.end_time - msg.time)), 0.01),
-                    Color::new(1., 1., 1., 0.3),
-                );
-            }
-            r.w = h;
-            tx.ui.fill_rect(r, Color::new(1., 1., 1., 0.4));
+            let pill = Rect::new(r.x - pd * 1.2 - h, tp, r.w + pd * 2.6 + h, h);
+            msg.width = pill.w + 0.2;
+            let rad = h * 0.5;
+            let pill_path = pill.rounded(rad);
+            let kind_color = msg.kind.color();
+            tx.ui.fill_path(
+                &pill_path,
+                (
+                    Color::new(0.14, 0.17, 0.24, 0.92),
+                    (pill.x, pill.y),
+                    Color::new(0.09, 0.11, 0.16, 0.95),
+                    (pill.x, pill.bottom()),
+                ),
+            );
+            tx.ui.stroke_path(
+                &pill_path,
+                0.0024,
+                Color::new(
+                    0.55 + kind_color.r * 0.45,
+                    0.55 + kind_color.g * 0.45,
+                    0.55 + kind_color.b * 0.45,
+                    0.48,
+                ),
+            );
+            let badge_r = h * 0.36;
+            let badge_cx = pill.x + h * 0.5;
+            let badge_cy = pill.center().y;
+            tx.ui.fill_circle(
+                badge_cx,
+                badge_cy,
+                badge_r,
+                Color::new(kind_color.r, kind_color.g, kind_color.b, 0.88),
+            );
             if let Some(icons) = self.icons.as_ref() {
-                let r = r.feather(-0.02);
-                tx.ui.fill_rect(r, (*icons[msg.kind.clone() as u8 as usize], r, ScaleType::Fit));
+                let ir = Rect::new(badge_cx, badge_cy, 0., 0.).feather(badge_r * 0.65);
+                tx.ui.fill_rect(ir, (*icons[msg.kind.clone() as u8 as usize], ir, ScaleType::Fit));
+            }
+            if t < msg.end_time {
+                let frac = (1. - (t - msg.time) / (msg.end_time - msg.time)).clamp(0., 1.);
+                let bar_w = (pill.w - h * 0.9) * frac;
+                if bar_w > 0.004 {
+                    let bar = Rect::new(pill.x + h * 0.45, pill.bottom() - 0.008, bar_w, 0.004);
+                    tx.ui.fill_path(&bar.rounded(0.002), Color::new(kind_color.r, kind_color.g, kind_color.b, 0.72));
+                }
             }
             tx.draw();
             true
