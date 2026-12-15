@@ -6,27 +6,35 @@
     },
     {
       "name": "dialog_background",
-      "value": "#FFFFFF"
+      "value": "#D9FFFFFF"
+    },
+    {
+      "name": "dialog_border_highlight",
+      "value": "#80FFFFFF"
     },
     {
       "name": "dialog_shadow",
-      "value": "#4D888888"
+      "value": "#26000000"
     },
     {
       "name": "font_color_primary",
-      "value": "#000000"
+      "value": "#E6000000"
     },
     {
       "name": "font_color_placeholder",
-      "value": "#999999"
+      "value": "#99000000"
     },
     {
       "name": "input_background",
-      "value": "#F1F3F5"
+      "value": "#0D000000"
+    },
+    {
+      "name": "button_background_secondary",
+      "value": "#0D000000"
     },
     {
       "name": "button_background_primary",
-      "value": "#007DFF"
+      "value": "#0A59F7"
     }
   ]
 }

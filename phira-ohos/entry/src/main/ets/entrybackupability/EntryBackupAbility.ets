@@ -1,16 +1,14 @@
-import { hilog } from "@kit.PerformanceAnalysisKit";
 import { BackupExtensionAbility, BundleVersion } from "@kit.CoreFileKit";
-
-const DOMAIN = 0x0000;
+import { Logger } from "../utils/Logger";
 
 export default class EntryBackupAbility extends BackupExtensionAbility {
-  async onBackup() {
-    hilog.info(DOMAIN, "testTag", "onBackup ok");
+  async onBackup(): Promise<void> {
+    Logger.info("EntryBackupAbility onBackup completed");
     await Promise.resolve();
   }
 
-  async onRestore(bundleVersion: BundleVersion) {
-    hilog.info(DOMAIN, "testTag", "onRestore ok %{public}s", JSON.stringify(bundleVersion));
+  async onRestore(bundleVersion: BundleVersion): Promise<void> {
+    Logger.info(`EntryBackupAbility onRestore completed: ${JSON.stringify(bundleVersion)}`);
     await Promise.resolve();
   }
 }

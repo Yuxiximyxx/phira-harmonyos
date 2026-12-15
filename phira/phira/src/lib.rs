@@ -250,6 +250,12 @@ async fn the_main() -> Result<()> {
     let pgr_font = FontArc::try_from_vec(load_file("phigros.ttf").await?)?;
     PGR_FONT.with(move |it| *it.borrow_mut() = Some(TextPainter::new(pgr_font, None)));
 
+    #[cfg(target_env = "ohos")]
+    let font = match load_ohos_system_font() {
+        Some(sys_font) => sys_font,
+        None => FontArc::try_from_vec(load_file("font.ttf").await?)?,
+    };
+    #[cfg(not(target_env = "ohos"))]
     let font = FontArc::try_from_vec(load_file("font.ttf").await?)?;
     let mut painter = TextPainter::new(font.clone(), None);
 
@@ -751,6 +757,48 @@ pub extern "C" fn Java_quad_1native_QuadNative_hykbFcmCallback(_env: EnvUnowned,
             force_logout();
         }
     }
+}
+
+#[cfg(target_env = "ohos")]
+fn is_static_sfnt_font(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 {
+        return false;
+    }
+    let num_tables = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;
+    let header_end = 12 + num_tables * 16;
+    if bytes.len() < header_end {
+        return false;
+    }
+    for i in 0..num_tables {
+        let off = 12 + i * 16;
+        if &bytes[off..off + 4] == b"fvar" {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(target_env = "ohos")]
+fn load_ohos_system_font() -> Option<FontArc> {
+    const SYSTEM_FONT_CANDIDATES: &[&str] = &[
+        "/system/fonts/HarmonyOS_Sans_SC_Regular.ttf",
+        "/system/fonts/HarmonyOS_Sans_SC_Medium.ttf",
+        "/system/fonts/HarmonyOS_Sans_SC.ttf",
+        "/system/fonts/HarmonyOS_Sans_Regular.ttf",
+    ];
+    for path in SYSTEM_FONT_CANDIDATES {
+        if let Ok(bytes) = std::fs::read(path) {
+            if !is_static_sfnt_font(&bytes) {
+                info!("skipping variable system font {path}");
+                continue;
+            }
+            if let Ok(font) = FontArc::try_from_vec(bytes) {
+                info!("loaded HarmonyOS system font: {path}");
+                return Some(font);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(target_env = "ohos")]

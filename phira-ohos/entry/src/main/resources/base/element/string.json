@@ -2,11 +2,11 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "Phira 鸿蒙原生音乐节奏游戏模块"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "Phira 音乐节奏游戏主界面"
     },
     {
       "name": "EntryAbility_label",
@@ -26,7 +26,7 @@
     },
     {
       "name": "permission_reason_intercept_input",
-      "value": "permission reason intercept input"
+      "value": "用于音乐节奏游戏游玩过程中的低延迟多点触控与防边缘误触拦截"
     },
     {
       "name": "input_dialog_placeholder_content",

@@ -183,8 +183,9 @@ jobs:
 
           ### Included Artifacts
           - `phira-harmonyos-v0.8.3-arm64-unsigned.hap`: Complete HarmonyOS NEXT HAP package containing:
-            - Native Rust engine `libphira.so` (Phira v0.8.3, `OHAudio`, `XComponent` + EGL + `OpenGTX`, `rustls`, `prpr-avc` FFmpeg BGA)
-            - Bundled runtime assets + open-source CJK font (`Noto Sans SC`, `font.ttf`) + original widescreen menu wallpaper (`background.jpg`)
+            - Native Rust engine `libphira.so` (Phira v0.8.3, `OHAudio`, `XComponent` + EGL + `OpenGTX`, `rustls`, `prpr-avc` FFmpeg BGA, direct HarmonyOS system font loading with automatic static font fallback)
+            - HarmonyOS 7 Immersive Light (`ohos.arkui.UIMaterial.state = enable`, system-managed optical glass dialogs, `@kit.UIDesignKit` `hdsEffect` interactive point-light feedback) and full-screen game UX compliance (`navigationIndicator` auto-hide, edge-to-edge `expandSafeArea`, localized permissions, `.zip`/`.pez` file open support)
+            - Static **HarmonyOS Sans SC Regular** (`font.ttf`) fallback + original 16:9 menu wallpaper (`background.jpg`)
           - `libphira-arm64-v8a.so`: Standalone compiled native library for DevEco Studio development
           - `SHA256SUMS.txt`: SHA-256 checksums
 

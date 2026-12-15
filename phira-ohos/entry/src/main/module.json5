@@ -18,6 +18,10 @@
         name: 'GraphicsAccelerateKit_LTPO',
         value: 'true',
       },
+      {
+        name: 'ohos.arkui.UIMaterial.state',
+        value: 'enable',
+      },
     ],
     requestPermissions: [
       {
@@ -60,6 +64,12 @@
               {
                 scheme: 'file',
                 utd: 'general.text',
+                linkFeature: 'FileOpen',
+                maxFileSupported: 1,
+              },
+              {
+                scheme: 'file',
+                utd: 'general.zip-archive',
                 linkFeature: 'FileOpen',
                 maxFileSupported: 1,
               },

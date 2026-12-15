@@ -6,6 +6,8 @@ import {
   getSystemInfo,
   startBrowsableAbility,
 } from "../utils/AbilityUtils";
+import { DIALOG_BLUR_OPTIONS, DIALOG_CORNER_RADIUS } from "../utils/ImmersiveMaterialUtil";
+import { Logger } from "../utils/Logger";
 import { XComponentHolder } from "../utils/XComponentHolder";
 import { common } from "@kit.AbilityKit";
 import { InputBoxRequest, InputBoxResponse } from "libphira.so";
@@ -68,12 +70,13 @@ struct Index {
   @StorageLink("pendingCrashLog") @Watch("onCrashLogChange") pendingCrashLog: string = "";
   @State currentRequest: InputBoxRequest | null = null;
   private inputDialogController: CustomDialogController | null = null;
-  @State isPhone: boolean = true;
+  @State isPhone: boolean = false;
   private listener = this.getUIContext().getMediaQuery().matchMediaSync("(max-width: 600vp)");
 
   aboutToAppear(): void {
     PersistentStorage.persistProp("isFirstLaunch", true);
-    console.log("system info:" + getSystemInfo());
+    Logger.info(`System info: ${getSystemInfo()}`);
+    this.isPhone = this.listener.matches;
     this.listener.on("change", (mediaQueryResult: mediaquery.MediaQueryResult) => {
       this.isPhone = mediaQueryResult.matches;
     });
@@ -82,6 +85,10 @@ struct Index {
 
   aboutToDisappear(): void {
     this.listener.off("change");
+    if (this.inputDialogController !== null) {
+      this.inputDialogController.close();
+      this.inputDialogController = null;
+    }
     XComponentHolder.clear();
   }
 
@@ -109,8 +116,15 @@ struct Index {
         title: $r("app.string.crash_dialog_title"),
         message: $r("app.string.crash_dialog_message"),
         buttons: [
-          { text: $r("app.string.crash_dialog_button_export"), color: "#0A59F7", primary: true },
-          { text: $r("app.string.crash_dialog_button_close"), color: "#666666" },
+          {
+            text: $r("app.string.crash_dialog_button_export"),
+            color: $r("sys.color.brand"),
+            primary: true,
+          },
+          {
+            text: $r("app.string.crash_dialog_button_close"),
+            color: $r("sys.color.font_secondary"),
+          },
         ],
       })
       .then((result) => {
@@ -128,18 +142,23 @@ struct Index {
               duration: ok ? 1500 : 2000,
             });
           } catch (err) {
-            console.error("Failed to show toast: " + JSON.stringify(err));
+            Logger.error(`Failed to show toast: ${JSON.stringify(err)}`);
           }
         });
       })
       .catch((error: BusinessError) => {
-        console.error("Failed to show crash dialog: " + JSON.stringify(error));
+        Logger.error(`Failed to show crash dialog: ${JSON.stringify(error)}`);
       });
   }
 
   showInputDialog(request: InputBoxRequest): void {
     this.currentRequest = request;
+    let responded: boolean = false;
     const respond = (text?: string): void => {
+      if (responded) {
+        return;
+      }
+      responded = true;
       const response: InputBoxResponse = {
         callback: request.callback,
         text: text,
@@ -160,9 +179,15 @@ struct Index {
         onConfirm: (text: string) => respond(text),
         onCancel: () => respond(),
       }),
+      cancel: () => respond(),
       autoCancel: false,
       alignment: DialogAlignment.Center,
-      customStyle: true,
+      customStyle: false,
+      cornerRadius: DIALOG_CORNER_RADIUS,
+      width: this.isPhone ? "88%" : 400,
+      backgroundColor: Color.Transparent,
+      backgroundBlurStyle: BlurStyle.COMPONENT_ULTRA_THICK,
+      backgroundBlurStyleOptions: DIALOG_BLUR_OPTIONS,
     });
     this.inputDialogController.open();
   }
@@ -191,7 +216,7 @@ struct Index {
               if (result) {
                 context.processExportFdOhos(result.fd);
               } else {
-                console.log("request_export: user cancelled or error occurred");
+                Logger.info("request_export: user cancelled or error occurred");
               }
             });
           }
@@ -200,7 +225,7 @@ struct Index {
           break;
       }
     } catch (error) {
-      console.error("Failed to parse argument as JSON. Raw argument: ", arg, "Error: ", error);
+      Logger.error(`Failed to parse native command "${arg}": ${JSON.stringify(error)}`);
     }
   }
 
@@ -210,7 +235,7 @@ struct Index {
       return;
     }
     XComponentHolder.ifPresent((context: ESObject): void => {
-      console.info("Processing pending import file: " + pendingFile);
+      Logger.info(`Processing pending import file: ${pendingFile}`);
       context.setChosenFile(pendingFile);
       context.markAutoImport();
       AppStorage.set("pendingImportFile", "");
@@ -232,7 +257,15 @@ struct Index {
         })
         .focusable(true)
         .defaultFocus(true)
-        .constraintSize({ maxWidth: "100%", maxHeight: "100%" })
-    }.height("100%");
+        .width("100%")
+        .height("100%")
+    }
+    .width("100%")
+    .height("100%")
+    .backgroundColor(Color.Black)
+    .expandSafeArea(
+      [SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
+      [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END],
+    );
   }
 }

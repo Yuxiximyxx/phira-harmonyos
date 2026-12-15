@@ -1,4 +1,4 @@
-// You need to change the file name to "build-profile.json5", and configure the signingConfigs in Deveco Studio.
+// Copy to "build-profile.json5" and configure signingConfigs in DevEco Studio 6.0+.
 {
   app: {
     signingConfigs: [],
@@ -6,8 +6,8 @@
       {
         name: 'default',
         signingConfig: 'default',
-        targetSdkVersion: '6.0.0(20)',
-        compatibleSdkVersion: '6.0.1(21)',
+        targetSdkVersion: '6.0.1(21)',
+        compatibleSdkVersion: '6.0.0(20)',
         runtimeOS: 'HarmonyOS',
         buildOption: {
           nativeCompiler: 'BiSheng',

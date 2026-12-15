@@ -1,30 +1,33 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from "@kit.AbilityKit";
-import { hilog, hiAppEvent } from "@kit.PerformanceAnalysisKit";
+import { hiAppEvent } from "@kit.PerformanceAnalysisKit";
 import { window } from "@kit.ArkUI";
-import { BusinessError } from "@kit.BasicServicesKit";
+import { BusinessError, deviceInfo } from "@kit.BasicServicesKit";
 import { copyUriToTempFile, executeClearCacheTask } from "../utils/AbilityUtils";
+import { Logger } from "../utils/Logger";
 import { XComponentHolder } from "../utils/XComponentHolder";
 
-const DOMAIN = 0x0000;
-const TAG = "Phira-ohos";
+const CRASH_WATCHER_NAME: string = "gameCrashWatcher";
 
 export default class EntryAbility extends UIAbility {
+  private mainWindow: window.Window | null = null;
+  private crashWatcherRegistered: boolean = false;
+
   onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     try {
       this.context
         .getApplicationContext()
         .setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     } catch (err) {
-      hilog.error(DOMAIN, TAG, "Failed to set colorMode. Cause: %{public}s", JSON.stringify(err));
+      Logger.error(`Failed to set colorMode: ${JSON.stringify(err)}`);
     }
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onCreate");
+    Logger.info("Ability onCreate");
     this.registerCrashWatcher();
     this.handleWant(want);
   }
 
   private registerCrashWatcher(): void {
     const watcher: hiAppEvent.Watcher = {
-      name: "gameCrashWatcher",
+      name: CRASH_WATCHER_NAME,
       appEventFilters: [{ domain: hiAppEvent.domain.OS, names: [hiAppEvent.event.APP_CRASH] }],
       onReceive: (_domain: string, appEventGroups: Array<hiAppEvent.AppEventGroup>) => {
         for (const group of appEventGroups) {
@@ -39,13 +42,14 @@ export default class EntryAbility extends UIAbility {
     };
     try {
       hiAppEvent.addWatcher(watcher);
+      this.crashWatcherRegistered = true;
     } catch (err) {
-      hilog.error(DOMAIN, TAG, "Failed to add crash watcher: %{public}s", JSON.stringify(err));
+      Logger.error(`Failed to add crash watcher: ${JSON.stringify(err)}`);
     }
   }
 
   onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onNewWant");
+    Logger.info("Ability onNewWant");
     this.handleWant(want);
   }
 
@@ -54,101 +58,122 @@ export default class EntryAbility extends UIAbility {
       executeClearCacheTask(this.context.cacheDir);
       return;
     }
-    hilog.info(DOMAIN, TAG, "Received file URI: %{public}s", want.uri);
+    Logger.info(`Received file URI: ${want.uri}`);
     try {
       const tempFilePath = await copyUriToTempFile(this.context, want.uri);
       if (!tempFilePath) {
-        hilog.error(DOMAIN, TAG, "Failed to copy file to temp directory");
+        Logger.error("Failed to copy file to temp directory");
         return;
       }
       AppStorage.setOrCreate("pendingImportFile", tempFilePath);
-      hilog.info(DOMAIN, TAG, "Saved pending import file: %{public}s", tempFilePath);
+      Logger.info(`Saved pending import file: ${tempFilePath}`);
     } catch (err) {
-      hilog.error(
-        DOMAIN,
-        TAG,
-        "Failed to handle file import. Cause: %{public}s",
-        JSON.stringify(err),
-      );
+      Logger.error(`Failed to handle file import: ${JSON.stringify(err)}`);
     }
   }
 
   onDestroy(): void {
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onDestroy");
+    if (this.crashWatcherRegistered) {
+      try {
+        hiAppEvent.removeWatcher({ name: CRASH_WATCHER_NAME });
+        this.crashWatcherRegistered = false;
+      } catch (err) {
+        Logger.warn(`Failed to remove crash watcher: ${JSON.stringify(err)}`);
+      }
+    }
+    Logger.info("Ability onDestroy");
+  }
+
+  private async configureImmersiveWindow(windowClass: window.Window): Promise<void> {
+    try {
+      windowClass.setWindowBackgroundColor("#000000");
+    } catch (e) {
+      Logger.warn(`Failed to setWindowBackgroundColor: ${JSON.stringify(e)}`);
+    }
+    try {
+      windowClass.setWindowDecorVisible(false);
+    } catch (e) {
+      Logger.warn(`Failed to setWindowDecorVisible: ${JSON.stringify(e)}`);
+    }
+    try {
+      await windowClass.setWindowKeepScreenOn(true);
+    } catch (e) {
+      Logger.warn(`Failed to setWindowKeepScreenOn: ${JSON.stringify(e)}`);
+    }
+    if (deviceInfo.deviceType !== "2in1") {
+      try {
+        await windowClass.setPreferredOrientation(window.Orientation.AUTO_ROTATION_LANDSCAPE);
+      } catch (e) {
+        Logger.warn(`Failed to setPreferredOrientation: ${JSON.stringify(e)}`);
+      }
+    }
+    try {
+      await windowClass.setWindowLayoutFullScreen(true);
+      await windowClass.setWindowSystemBarEnable([]);
+      await windowClass.setWindowSystemBarProperties({
+        statusBarColor: "#00000000",
+        navigationBarColor: "#00000000",
+        statusBarContentColor: "#FFFFFF",
+        navigationBarContentColor: "#FFFFFF",
+      });
+    } catch (e) {
+      Logger.warn(`Failed to configure full-screen system bars: ${JSON.stringify(e)}`);
+    }
+    try {
+      await windowClass.setSpecificSystemBarEnabled("navigationIndicator", false);
+    } catch (e) {
+      Logger.warn(`Failed to hide navigationIndicator: ${JSON.stringify(e)}`);
+    }
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onWindowStageCreate");
+    Logger.info("Ability onWindowStageCreate");
     windowStage.getMainWindow(async (err: BusinessError, windowClass: window.Window) => {
       if (err.code) {
-        hilog.error(
-          DOMAIN,
-          TAG,
-          "Failed to obtain the main window. Cause code: %{public}s, message: %{public}s",
-          err.code,
-          err.message,
+        Logger.error(
+          `Failed to obtain the main window. Code: ${err.code}, message: ${err.message}`,
         );
         return;
       }
-      try {
-        windowClass.setWindowDecorVisible(false);
-      } catch (e) {
-        hilog.error(
-          DOMAIN,
-          TAG,
-          "Failed to setWindowDecorVisible. Cause: %{public}s",
-          JSON.stringify(e),
-        );
-      }
-      try {
-        await windowClass.setWindowKeepScreenOn(true);
-      } catch (e) {
-        hilog.error(
-          DOMAIN,
-          TAG,
-          "Failed to set the screen to be always on. Cause: %{public}s",
-          JSON.stringify(e),
-        );
-      }
-      try {
-        await windowClass.setWindowLayoutFullScreen(true);
-        await windowClass.setWindowSystemBarEnable([]);
-      } catch (e) {
-        hilog.error(
-          DOMAIN,
-          TAG,
-          "Failed to set the window layout to full-screen mode. Cause: %{public}s",
-          JSON.stringify(e),
-        );
-      }
+      this.mainWindow = windowClass;
+      await this.configureImmersiveWindow(windowClass);
     });
     windowStage.loadContent("pages/Index", (err) => {
       if (err.code) {
-        hilog.error(
-          DOMAIN,
-          TAG,
-          "Failed to load the content. Cause: %{public}s",
-          JSON.stringify(err),
-        );
+        Logger.error(`Failed to load content: ${JSON.stringify(err)}`);
         return;
+      }
+      if (this.mainWindow !== null) {
+        try {
+          this.mainWindow.setWindowBackgroundColor("#000000");
+        } catch (e) {
+          Logger.warn(`Post-load setWindowBackgroundColor failed: ${JSON.stringify(e)}`);
+        }
       }
     });
   }
 
   onWindowStageDestroy(): void {
-    // Main window is destroyed, release UI related resources
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onWindowStageDestroy");
+    this.mainWindow = null;
+    Logger.info("Ability onWindowStageDestroy");
   }
 
   onForeground(): void {
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onForeground");
+    Logger.info("Ability onForeground");
+    if (this.mainWindow !== null) {
+      this.mainWindow
+        .setSpecificSystemBarEnabled("navigationIndicator", false)
+        .catch((e: BusinessError) => {
+          Logger.warn(`onForeground hide navigationIndicator failed: ${e.code} ${e.message}`);
+        });
+    }
     XComponentHolder.ifPresent((ctx: ESObject): void => {
       ctx.onForeground();
     });
   }
 
   onBackground(): void {
-    hilog.info(DOMAIN, TAG, "%{public}s", "Ability onBackground");
+    Logger.info("Ability onBackground");
     XComponentHolder.ifPresent((ctx: ESObject): void => {
       ctx.onBackground();
     });

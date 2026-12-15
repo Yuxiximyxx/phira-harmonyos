@@ -5,6 +5,8 @@ import { taskpool } from "@kit.ArkTS";
 import { picker, fileIo } from "@kit.CoreFileKit";
 import fs from "@ohos.file.fs";
 import { photoAccessHelper } from "@kit.MediaLibraryKit";
+import { isHarmonyOs7ImmersiveAvailable, isHdsEffectSupported } from "./ImmersiveMaterialUtil";
+import { Logger } from "./Logger";
 
 const OPENGTX_DISABLE_FLAG = "/data/storage/el2/base/disable_opengtx";
 const PERFORMANCE_CLASS_NAMES: string[] = ["HighLevel", "MediumLevel", "LowLevel"];
@@ -30,7 +32,7 @@ function clearCacheDir(cacheDir: string): void {
 
 export function executeClearCacheTask(cacheDir: string): void {
   taskpool.execute(new taskpool.Task(clearCacheDir, cacheDir)).catch((err: BusinessError) => {
-    console.error("Cache cleanup task failed: " + JSON.stringify(err));
+    Logger.error(`Cache cleanup task failed: ${JSON.stringify(err)}`);
   });
 }
 
@@ -49,7 +51,7 @@ export function startBrowsableAbility(context: common.UIAbilityContext, url: str
     },
   };
   context.startAbility(want).catch((err: BusinessError) => {
-    console.error(`Failed to startAbility. Code: ${err.code}, message: ${err.message}`);
+    Logger.error(`Failed to startAbility. Code: ${err.code}, message: ${err.message}`);
   });
 }
 
@@ -57,17 +59,15 @@ async function closeQuietly(file: fs.File | number, label: string): Promise<void
   try {
     await fs.close(file);
   } catch (err) {
-    console.error(`${label}: ${(err as BusinessError).message}`);
+    Logger.error(`${label}: ${(err as BusinessError).message}`);
   }
 }
 
-//todo: judge if OpenHarmony or HarmonyOS, if OpenHarmony, then disable OpenGTX
-//these function are used to debug enable/disable OpenGTX
 function isOpenGtxDisabled(): boolean {
   try {
     return fs.accessSync(OPENGTX_DISABLE_FLAG);
   } catch (error) {
-    console.error("Failed to check OpenGTX state: " + JSON.stringify(error));
+    Logger.warn(`Failed to check OpenGTX state: ${JSON.stringify(error)}`);
     return false;
   }
 }
@@ -84,7 +84,7 @@ export function setOpenGtxEnabled(enabled: boolean): boolean {
     }
     return true;
   } catch (error) {
-    console.error("Failed to update OpenGTX state: " + JSON.stringify(error));
+    Logger.error(`Failed to update OpenGTX state: ${JSON.stringify(error)}`);
     return false;
   }
 }
@@ -96,16 +96,21 @@ export function getSystemInfo(): string {
     );
     const performanceClass = PERFORMANCE_CLASS_NAMES[deviceInfo.performanceClass] ?? "unknown";
     const openGtxState = isOpenGtxDisabled() ? "OpenGTX:off" : "OpenGTX:on";
+    const materialMode = isHarmonyOs7ImmersiveAvailable()
+      ? "ImmersiveLight:HM7"
+      : isHdsEffectSupported()
+        ? "OpticalGlass:HDS"
+        : "OpticalGlass:Standard";
     const systemInfo =
-      `${deviceInfo.marketName}(${deviceInfo.deviceType})` +
-      `${deviceInfo.displayVersion}(${deviceInfo.sdkApiVersion})` +
-      ` ${deviceInfo.chipType || "Unknown CPU"}(${performanceClass})` +
-      ` ${bundleInfo.name} ${openGtxState} 测试版本，不代表最终游戏品质`;
-    console.error("system info:" + systemInfo);
+      `${deviceInfo.marketName}(${deviceInfo.deviceType}) ` +
+      `${deviceInfo.displayVersion}(API ${deviceInfo.sdkApiVersion}) ` +
+      `${deviceInfo.chipType || "Unknown CPU"}(${performanceClass}) ` +
+      `${bundleInfo.name} ${openGtxState} ${materialMode}`;
+    Logger.info(`SystemInfo: ${systemInfo}`);
     return systemInfo;
   } catch (error) {
-    console.error("Failed to get system info: " + JSON.stringify(error));
-    return "Debug Info Load Failed";
+    Logger.error(`Failed to get system info: ${JSON.stringify(error)}`);
+    return "System Info Unavailable";
   }
 }
 
@@ -121,7 +126,7 @@ export async function copyUriToTempFile(
     return tempFilePath;
   } catch (err) {
     const error = err as BusinessError;
-    console.error(`copy file error: ${error.code}, ${error.message}`);
+    Logger.error(`copyUriToTempFile error: ${error.code}, ${error.message}`);
     return undefined;
   } finally {
     if (sourceFile) {
@@ -140,21 +145,20 @@ async function pickPhotoUri(): Promise<string | undefined> {
     return uris && uris.length > 0 ? uris[0] : undefined;
   } catch (err) {
     const error = err as BusinessError;
-    console.error(`pick photo error: ${error.code}, ${error.message}`);
+    Logger.error(`pickPhotoUri error: ${error.code}, ${error.message}`);
     return undefined;
   }
 }
 
 async function pickDocumentUri(): Promise<string | undefined> {
   const options = new picker.DocumentSelectOptions();
-  //options.fileSuffixFilters = [".pez", ".zip"];
   options.maxSelectNumber = 1;
   try {
     const result = await new picker.DocumentViewPicker().select(options);
     return result && result.length > 0 ? result[0] : undefined;
   } catch (err) {
     const error = err as BusinessError;
-    console.error(`pick document error: ${error.code}, ${error.message}`);
+    Logger.error(`pickDocumentUri error: ${error.code}, ${error.message}`);
     return undefined;
   }
 }
@@ -168,11 +172,13 @@ export async function callFilePickerAndProcess(
     const uri = isPhoto ? await pickPhotoUri() : await pickDocumentUri();
     if (uri) {
       const localPath = await copyUriToTempFile(context, uri);
-      xComponentContext!.setChosenFile(localPath);
+      if (localPath) {
+        xComponentContext!.setChosenFile(localPath);
+      }
     }
   } catch (err) {
     const error = err as BusinessError;
-    console.error(`error: ${error.code}, ${error.message}`);
+    Logger.error(`callFilePickerAndProcess error: ${error.code}, ${error.message}`);
   }
 }
 
@@ -183,7 +189,7 @@ export async function isDebugVersion(): Promise<boolean> {
     );
     return bundleInfo.appInfo.appProvisionType === "debug";
   } catch (err) {
-    console.error(`Failed to get bundle info: ${err.message}`);
+    Logger.error(`Failed to get bundle info: ${(err as BusinessError).message}`);
     return false;
   }
 }
@@ -191,7 +197,7 @@ export async function isDebugVersion(): Promise<boolean> {
 export async function exportCrashLog(crashLogPath: string): Promise<boolean> {
   try {
     const saveResult = await callFilePickerSaveFile(`crash_log_${Date.now()}.log`);
-    if (!saveResult) {
+    if (!saveResult || saveResult.fd < 0) {
       return false;
     }
     const src = await fs.open(crashLogPath, fs.OpenMode.READ_ONLY);
@@ -203,7 +209,7 @@ export async function exportCrashLog(crashLogPath: string): Promise<boolean> {
       await closeQuietly(saveResult.fd, "exportCrashLog close dst failed");
     }
   } catch (err) {
-    console.error(`exportCrashLog error: ${(err as BusinessError).message}`);
+    Logger.error(`exportCrashLog error: ${(err as BusinessError).message}`);
     return false;
   }
 }
@@ -223,14 +229,14 @@ export async function callFilePickerSaveFile(
       const file = await fs.open(uri, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE);
       return { uri, fd: file.fd };
     } catch (openErr) {
-      console.error(
+      Logger.error(
         `callFilePickerSaveFile failed to open file: ${(openErr as BusinessError).message}`,
       );
       return { uri, fd: -1 };
     }
   } catch (err) {
     const error = err as BusinessError;
-    console.error(`callFilePickerSaveFile error: ${error.code}, ${error.message}`);
+    Logger.error(`callFilePickerSaveFile error: ${error.code}, ${error.message}`);
     return undefined;
   }
 }
