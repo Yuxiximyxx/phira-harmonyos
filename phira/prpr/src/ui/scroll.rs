@@ -96,6 +96,7 @@ pub struct Scroller {
     frame_touched: bool,
     pub step: f32,
     pub goto: Option<f32>,
+    activity: f32,
 }
 
 impl Default for Scroller {
@@ -121,7 +122,14 @@ impl Scroller {
             frame_touched: true,
             step: f32::NAN,
             goto: None,
+            activity: 0.,
         }
+    }
+
+    fn rubber_band(overshoot: f32, limit: f32) -> f32 {
+        let d = overshoot.abs();
+        let resisted = limit * (1. - 1. / (1. + d / (limit * 0.55)));
+        resisted.copysign(overshoot)
     }
 
     pub fn halt(&mut self) {
@@ -157,7 +165,15 @@ impl Scroller {
                             *unlock = true;
                         }
                         if *unlock {
-                            self.offset = (*st_off + (*st - val)).clamp(-Self::EXTEND, self.size + Self::EXTEND);
+                            let raw = *st_off + (*st - val);
+                            self.offset = if raw < 0. {
+                                Self::rubber_band(raw, Self::EXTEND)
+                            } else if raw > self.size {
+                                self.size + Self::rubber_band(raw - self.size, Self::EXTEND)
+                            } else {
+                                raw
+                            };
+                            self.activity = 1.;
                         }
                         self.frame_touched = true;
                     }
@@ -167,8 +183,8 @@ impl Scroller {
                 if matches!(self.touch, Some((sid, ..)) if sid == id) {
                     self.tracker.push(t, Point::new(val, 0.));
                     let speed = self.tracker.speed().x;
-                    if speed.abs() > 0.2 {
-                        self.speed = -speed * 0.4;
+                    if speed.abs() > 0.16 {
+                        self.speed = (-speed * 0.52).clamp(-6.5, 6.5);
                         self.last_time = t;
                     }
                     if self.offset <= -Self::EXTEND * 0.7 {
@@ -192,14 +208,16 @@ impl Scroller {
         if extra_scroll.abs() > 1e-5 {
             self.speed = 0.;
             self.goto = None;
+            self.activity = 1.;
         }
 
-        let dt = t - self.last_time;
+        let dt = (t - self.last_time).clamp(0., 0.05);
         self.offset += self.speed * dt;
-        const K: f32 = 4.;
+        const K: f32 = 9.0;
         let unlock = self.touch.is_some_and(|it| it.3);
         if unlock {
-            self.speed *= (0.5_f32).powf((t - self.last_time) / 0.4);
+            self.speed *= (0.5_f32).powf(dt / 0.25);
+            self.activity = (self.activity + dt * 6.).min(1.);
         } else {
             let mut to = None;
             if self.offset < 0. {
@@ -220,8 +238,10 @@ impl Scroller {
                 }
             }
             if let Some(to) = self.goto {
-                self.speed = (to - self.offset) * K * 2.;
-                if (to - self.offset).abs() < 0.01 {
+                self.speed = (to - self.offset) * K * 1.4;
+                if (to - self.offset).abs() < 0.005 {
+                    self.offset = to;
+                    self.speed = 0.;
                     self.goto = None;
                 }
             } else if let Some(to) = to {
@@ -235,12 +255,27 @@ impl Scroller {
             self.speed = (self.size - self.offset) * K;
             self.goto = None;
         } else {
-            self.speed *= (0.5_f32).powf((t - self.last_time) / 0.4);
+            self.speed *= (0.5_f32).powf(dt / 0.30);
+        }
+        if !unlock {
+            if self.speed.abs() > 0.04 || self.goto.is_some() {
+                self.activity = (self.activity + dt * 5.).min(1.);
+            } else {
+                self.activity = (self.activity - dt * 1.8).max(0.);
+            }
         }
         self.last_time = t;
         self.pulled = false;
         self.pulled_down = false;
         self.frame_touched = false;
+    }
+
+    pub fn activity(&self) -> f32 {
+        self.activity
+    }
+
+    pub fn content_overflow(&self) -> f32 {
+        self.size
     }
 
     pub fn bound(&mut self, bound: f32) {
@@ -359,6 +394,37 @@ impl Scroll {
         };
         self.x_scroller.size((s.0 - self.size.0).max(0.));
         self.y_scroller.size((s.1 - self.size.1).max(0.));
+
+        // Subtle HarmonyOS floating capsule scrollbar indicator
+        use crate::ext::RectExt;
+        use macroquad::prelude::Color;
+        if self.horizontal {
+            let overflow = self.x_scroller.content_overflow();
+            let act = self.x_scroller.activity();
+            if overflow > 0.02 && act > 0.01 && self.size.0 > 0.1 {
+                let total = overflow + self.size.0;
+                let margin = 0.012;
+                let track = (self.size.0 - margin * 2.).max(0.05);
+                let thumb_w = (self.size.0 / total * track).clamp(0.05, track * 0.7);
+                let frac = (self.x_scroller.offset / overflow).clamp(0., 1.);
+                let tx = margin + (track - thumb_w) * frac;
+                let bar = Rect::new(tx, self.size.1 - 0.014, thumb_w, 0.008);
+                ui.fill_path(&bar.rounded(0.004), Color::new(0.82, 0.91, 1.0, 0.42 * act));
+            }
+        } else {
+            let overflow = self.y_scroller.content_overflow();
+            let act = self.y_scroller.activity();
+            if overflow > 0.02 && act > 0.01 && self.size.1 > 0.1 {
+                let total = overflow + self.size.1;
+                let margin = 0.016;
+                let track = (self.size.1 - margin * 2.).max(0.05);
+                let thumb_h = (self.size.1 / total * track).clamp(0.05, track * 0.7);
+                let frac = (self.y_scroller.offset / overflow).clamp(0., 1.);
+                let ty = margin + (track - thumb_h) * frac;
+                let bar = Rect::new(self.size.0 - 0.013, ty, 0.007, thumb_h);
+                ui.fill_path(&bar.rounded(0.0035), Color::new(0.82, 0.91, 1.0, 0.42 * act));
+            }
+        }
     }
 
     pub fn matrix(&self) -> Option<Matrix> {

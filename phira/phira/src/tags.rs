@@ -5,7 +5,7 @@ use inputbox::InputBox;
 use macroquad::prelude::*;
 use prpr::{
     core::BOLD_FONT,
-    ext::{semi_black, RectExt},
+    ext::RectExt,
     scene::{request_input, return_input, show_message, take_input},
     ui::{DRectButton, Scroll, Ui},
 };
@@ -92,7 +92,9 @@ impl Tags {
                 x = 0.;
                 h += row_height;
             }
-            btn.render_text(ui, Rect::new(x, h, w + (margin + pad) * 2., row_height).feather(-pad), t, text, sz, true);
+            let chip_r = Rect::new(x, h, w + (margin + pad) * 2., row_height).feather(-pad);
+            btn.config.radius = chip_r.h * 0.5;
+            btn.render_text(ui, chip_r, t, text, sz, text != "+");
             x += w + (margin + pad) * 2.;
         };
         for (tag, btn) in self.tags.iter().zip(self.btns.iter_mut()) {
@@ -171,7 +173,7 @@ pub struct TagsDialog {
 impl TagsDialog {
     pub fn new(search_mode: bool) -> Self {
         Self {
-            fader: Fader::new().with_distance(-0.4).with_time(0.5),
+            fader: Fader::new().with_distance(-0.14).with_time(0.32),
             show: false,
 
             scroll: Scroll::new(),
@@ -306,31 +308,32 @@ impl TagsDialog {
         self.fader.reset();
         if self.show || self.fader.transiting() {
             let p = if self.show { 1. } else { -self.fader.progress(t) };
-            ui.fill_rect(ui.screen_rect(), semi_black(p * 0.7));
+            ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, p * 0.65));
             let wr = self.dialog_rect();
             self.fader.for_sub(|f| {
                 f.render(ui, t, |ui| {
-                    ui.fill_path(&wr.rounded(0.02), ui.background());
+                    ui.glass_modal(wr, 0.044);
                     let r = ui
                         .text(if self.unwanted.is_some() { tl!("filter") } else { tl!("edit") })
-                        .pos(wr.x + 0.04, wr.y + 0.033)
-                        .size(0.9)
+                        .pos(wr.x + 0.044, wr.y + 0.034)
+                        .size(0.92)
                         .draw_using(&BOLD_FONT);
-                    let mw = wr.w - 0.08;
-                    let bh = 0.09;
+                    let mw = wr.w - 0.088;
+                    let bh = 0.092;
                     ui.scope(|ui| {
                         ui.dx(r.x);
                         ui.dy(r.bottom() + 0.02);
-                        self.scroll.size((mw, wr.bottom() - r.bottom() - 0.06 - bh));
+                        self.scroll.size((mw, wr.bottom() - r.bottom() - 0.068 - bh));
                         self.scroll.render(ui, |ui| {
                             let pad = 0.015;
                             let bw = mw / DIVISION_TAGS.len() as f32;
-                            let mut r = Rect::new(pad / 2., 0., bw, bh).nonuniform_feather(-0.01, -0.004);
+                            let mut r = Rect::new(pad / 2., 0., bw, bh).nonuniform_feather(-0.01, -0.006);
                             for (div, btn) in DIVISION_TAGS.iter().zip(&mut self.div_btns) {
-                                btn.render_text(ui, r, t, tl!(*div), 0.5, self.division == *div);
+                                btn.config.radius = r.h * 0.5;
+                                btn.render_text(ui, r, t, tl!(*div), 0.48, self.division == *div);
                                 r.x += bw;
                             }
-                            let mut h = bh + 0.01;
+                            let mut h = bh + 0.012;
                             ui.dy(h);
                             if self.unwanted.is_some() {
                                 let mut row: SmallVec<[_; 3]> = smallvec![(&mut self.btn_me, "filter-me", self.show_me,)];
@@ -341,17 +344,18 @@ impl TagsDialog {
                                     row.push((&mut self.btn_stabilize, "filter-stabilize", self.show_stabilize));
                                 }
                                 let bw = mw / row.len() as f32;
-                                let mut r = Rect::new(pad / 2., 0., bw, bh).nonuniform_feather(-0.01, -0.004);
+                                let mut r = Rect::new(pad / 2., 0., bw, bh).nonuniform_feather(-0.01, -0.006);
                                 for (btn, text, on) in row.into_iter() {
-                                    btn.render_text(ui, r, t, tl!(text), 0.5, on);
+                                    btn.config.radius = r.h * 0.5;
+                                    btn.render_text(ui, r, t, tl!(text), 0.48, on);
                                     r.x += bw;
                                 }
-                                let dh = bh + 0.01;
+                                let dh = bh + 0.012;
                                 h += dh;
                                 ui.dy(dh);
                             }
                             if self.unwanted.is_some() {
-                                let th = ui.text(tl!("wanted")).size(0.5).draw().h + 0.01;
+                                let th = ui.text(tl!("wanted")).size(0.48).draw().h + 0.01;
                                 ui.dy(th);
                                 h += th;
                             }
@@ -361,7 +365,7 @@ impl TagsDialog {
                             if let Some(unwanted) = &mut self.unwanted {
                                 ui.dy(0.02);
                                 h += 0.02;
-                                let th = ui.text(tl!("unwanted")).size(0.5).draw().h + 0.01;
+                                let th = ui.text(tl!("unwanted")).size(0.48).draw().h + 0.01;
                                 ui.dy(th);
                                 h += th;
                                 h += unwanted.render(ui, mw, t);
@@ -369,16 +373,19 @@ impl TagsDialog {
                             (mw, h)
                         });
                     });
-                    let pad = 0.02;
+                    let pad = 0.032;
                     if self.unwanted.is_none() {
                         let bw = (wr.w - pad * 3.) / 2.;
-                        let mut r = Rect::new(wr.x + pad, wr.bottom() - 0.02 - bh, bw, bh);
-                        self.btn_cancel.render_text(ui, r, t, tl!("cancel"), 0.5, true);
+                        let mut r = Rect::new(wr.x + pad, wr.bottom() - 0.028 - bh, bw, bh);
+                        self.btn_cancel.config.radius = bh * 0.5;
+                        self.btn_confirm.config.radius = bh * 0.5;
+                        self.btn_cancel.render_text(ui, r, t, tl!("cancel"), 0.48, false);
                         r.x += bw + pad;
-                        self.btn_confirm.render_text(ui, r, t, tl!("confirm"), 0.5, true);
+                        self.btn_confirm.render_text(ui, r, t, tl!("confirm"), 0.48, true);
                     } else {
-                        let r = Rect::new(wr.x, wr.bottom() - 0.02 - bh, wr.w, bh).nonuniform_feather(-pad, 0.);
-                        self.btn_rating.render_text(ui, r, t, tl!("filter-by-rating"), 0.5, true);
+                        let r = Rect::new(wr.x, wr.bottom() - 0.028 - bh, wr.w, bh).nonuniform_feather(-pad, 0.);
+                        self.btn_rating.config.radius = bh * 0.5;
+                        self.btn_rating.render_text(ui, r, t, tl!("filter-by-rating"), 0.48, true);
                     }
                 });
             });

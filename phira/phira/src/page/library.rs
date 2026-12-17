@@ -21,7 +21,7 @@ use inputbox::InputBox;
 use jni::{jni_sig, jni_str, objects::JObject, refs::Global, vm::JavaVM, EnvUnowned};
 use macroquad::prelude::*;
 use prpr::{
-    ext::{poll_future, semi_black, JoinToString, LocalTask, RectExt, SafeTexture, ScaleType},
+    ext::{poll_future, JoinToString, LocalTask, RectExt, SafeTexture, ScaleType},
     scene::{request_file, request_input, return_input, show_error, show_message, take_input, NextScene},
     task::Task,
     ui::{button_hit, DRectButton, Dialog, RectButton, Ui},
@@ -1437,16 +1437,20 @@ impl Page for LibraryPage {
         if chosen != ChartListType::Popular {
             s.render_fader(ui, |ui| {
                 let multi_select = self.tabs.selected().view.multi_select.is_some();
-                let mut r = Rect::new(r.right(), -ui.top + 0.04, 0., r.y + ui.top - 0.06);
-                r.w = r.h;
+                let btn_s = (r.y + ui.top - 0.064).clamp(0.076, 0.094);
+                let mut r = Rect::new(r.right(), -ui.top + 0.036, btn_s, btn_s);
                 r.x -= r.w;
+                let pill_r = btn_s * 0.5;
+                let gap = 0.020;
 
-                // 多选模式操作按钮
+                // 多选模式操作按钮 (HarmonyOS frosted glass pills)
                 if let Some(selected) = &mut self.tabs.selected_mut().view.multi_select {
+                    self.multi_operation_btn.config.radius = pill_r;
+                    let op_press = 1. - self.multi_operation_btn.progress(t);
                     self.multi_operation_btn.render_shadow(ui, r, t, |ui, path| {
-                        ui.fill_path(&path, WHITE);
-                        let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.r#mod, cr, ScaleType::Fit, BLACK));
+                        ui.accent_capsule_path(r, &path, op_press);
+                        let cr = r.feather(-0.018);
+                        ui.fill_rect(cr, (*self.icons.r#mod, cr, ScaleType::Fit, WHITE));
                     });
                     if self.need_show_multi_operation_menu {
                         self.need_show_multi_operation_menu = false;
@@ -1459,19 +1463,21 @@ impl Page for LibraryPage {
                     }
 
                     let text = tl!("multi-select-status", "count" => selected.len());
-                    let tw = ui.text(&text).size(0.5).measure().w;
-                    let w = tw + 0.1;
-                    let sr = Rect::new(r.x - w - 0.02, r.y, w, r.h);
+                    let tw = ui.text(&text).size(0.48).measure().w;
+                    let w = tw + 0.11;
+                    let sr = Rect::new(r.x - w - gap, r.y, w, r.h);
+                    self.multi_select_btn.config.radius = pill_r;
+                    let sel_press = 1. - self.multi_select_btn.progress(t);
                     self.multi_select_btn.render_shadow(ui, sr, t, |ui, path| {
-                        ui.fill_path(&path, WHITE);
-                        let ir = Rect::new(sr.x + 0.04, sr.center().y, 0., 0.).feather(0.025);
-                        ui.fill_rect(ir, (*self.icons.select, ir, ScaleType::Fit, BLACK));
+                        ui.glass_tint_path(sr, &path, ui.accent(), sel_press + 0.25);
+                        let ir = Rect::new(sr.x + 0.044, sr.center().y, 0., 0.).feather(0.022);
+                        ui.fill_rect(ir, (*self.icons.select, ir, ScaleType::Fit, WHITE));
                         ui.text(text)
-                            .pos((ir.right() + sr.right() - 0.01) / 2., sr.center().y)
-                            .size(0.5)
+                            .pos((ir.right() + sr.right() - 0.014) / 2., sr.center().y)
+                            .size(0.48)
                             .anchor(0.5, 0.5)
                             .no_baseline()
-                            .color(BLACK)
+                            .color(WHITE)
                             .draw();
                     });
                     if self.need_show_multi_select_menu {
@@ -1482,50 +1488,64 @@ impl Page for LibraryPage {
                         self.multi_select_menu.set_selected(usize::MAX);
                         self.multi_select_menu.show(ui, t, Rect::new(r.x, r.bottom() + 0.02, 0.3, 0.2));
                     }
-                    r.x = sr.x - r.w - 0.02;
+                    r.x = sr.x - r.w - gap;
 
+                    self.multi_select_cancel_btn.config.radius = pill_r;
+                    let cancel_press = 1. - self.multi_select_cancel_btn.progress(t);
                     self.multi_select_cancel_btn.render_shadow(ui, r, t, |ui, path| {
-                        ui.fill_path(&path, WHITE);
-                        let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.close, cr, ScaleType::Fit, BLACK));
+                        ui.glass_card_path(r, &path, cancel_press);
+                        let cr = r.feather(-0.018);
+                        ui.fill_rect(cr, (*self.icons.close, cr, ScaleType::Fit, WHITE));
                     });
-                    r.x -= r.w + 0.02;
+                    r.x -= r.w + gap;
                 }
 
                 if chosen == ChartListType::Local && !multi_select {
+                    self.import_btn.config.radius = pill_r;
+                    let p = 1. - self.import_btn.progress(t);
                     self.import_btn.render_shadow(ui, r, t, |ui, path| {
-                        ui.fill_path(&path, semi_black(0.4));
-                        let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.plus, cr, ScaleType::Fit));
+                        ui.glass_card_path(r, &path, p);
+                        let cr = r.feather(-0.018);
+                        ui.fill_rect(cr, (*self.icons.plus, cr, ScaleType::Fit, WHITE));
                     });
-                    r.x -= r.w + 0.02;
+                    r.x -= r.w + gap;
                 }
 
                 if chosen != ChartListType::Local {
+                    self.filter_btn.config.radius = pill_r;
+                    let p = 1. - self.filter_btn.progress(t);
                     self.filter_btn.render_shadow(ui, r, t, |ui, path| {
-                        ui.fill_path(&path, semi_black(0.4));
-                        let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.filter, cr, ScaleType::Fit));
+                        ui.glass_card_path(r, &path, p);
+                        let cr = r.feather(-0.018);
+                        ui.fill_rect(cr, (*self.icons.filter, cr, ScaleType::Fit, WHITE));
                     });
-                    r.x -= r.w + 0.02;
+                    r.x -= r.w + gap;
                 } else if !multi_select {
                     let active = self.current_fav_index.is_some();
+                    self.fav_btn.config.radius = pill_r;
+                    let p = 1. - self.fav_btn.progress(t);
                     self.fav_btn.render_shadow(ui, r, t, |ui, path| {
-                        ui.fill_path(&path, if active { WHITE } else { semi_black(0.4) });
-                        let cr = r.feather(-0.01);
                         if active {
-                            ui.fill_rect(cr, (*self.icons.star, cr, ScaleType::Fit, Color::from_rgba(255, 193, 7, 255)));
+                            ui.glass_tint_path(r, &path, Color::from_hex_rgb(0xffc107), p + 0.25);
                         } else {
-                            ui.fill_rect(cr, (*self.icons.star_outline, cr, ScaleType::Fit));
+                            ui.glass_card_path(r, &path, p);
+                        }
+                        let cr = r.feather(-0.018);
+                        if active {
+                            ui.fill_rect(cr, (*self.icons.star, cr, ScaleType::Fit, Color::from_hex_rgb(0xffca28)));
+                        } else {
+                            ui.fill_rect(cr, (*self.icons.star_outline, cr, ScaleType::Fit, WHITE));
                         }
                     });
-                    r.x -= r.w + 0.02;
+                    r.x -= r.w + gap;
                 }
 
+                self.order_btn.config.radius = pill_r;
+                let order_p = 1. - self.order_btn.progress(t);
                 self.order_btn.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.4));
-                    let cr = r.feather(-0.01);
-                    ui.fill_rect(cr, (*self.icons.order, cr, ScaleType::Fit));
+                    ui.glass_card_path(r, &path, order_p);
+                    let cr = r.feather(-0.018);
+                    ui.fill_rect(cr, (*self.icons.order, cr, ScaleType::Fit, WHITE));
                 });
                 if self.need_show_order_meta_menu {
                     self.need_show_order_meta_menu = false;
@@ -1545,29 +1565,32 @@ impl Page for LibraryPage {
 
                 let empty = self.search_str.is_empty();
                 r.w = 0.53;
-                r.x -= r.w + 0.02;
+                r.x -= r.w + gap;
                 if empty {
                     r.x += r.h;
                     r.w -= r.h;
                 }
                 let rt = r.right();
+                self.search_btn.config.radius = pill_r;
+                let search_p = 1. - self.search_btn.progress(t);
                 self.search_btn.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.4));
+                    ui.glass_card_path(r, &path, search_p);
                 });
-                let mut r = r.feather(-0.01);
+                let mut r = r.feather(-0.018);
                 r.w = r.h;
                 if !empty {
-                    ui.fill_rect(r, (*self.icons.close, r, ScaleType::Fit));
+                    ui.fill_rect(r, (*self.icons.close, r, ScaleType::Fit, WHITE));
                     self.search_clr_btn.set(ui, r);
-                    r.x += r.w;
+                    r.x += r.w + 0.008;
                 }
-                ui.fill_rect(r, (*self.icons.search, r, ScaleType::Fit));
+                ui.fill_rect(r, (*self.icons.search, r, ScaleType::Fit, Color::new(0.82, 0.90, 1.0, 0.85)));
                 ui.text(&self.search_str)
-                    .pos(r.right() + 0.01, r.center().y)
+                    .pos(r.right() + 0.014, r.center().y)
                     .anchor(0., 0.5)
                     .no_baseline()
-                    .size(0.6)
-                    .max_width(rt - r.right() - 0.02)
+                    .size(0.52)
+                    .max_width(rt - r.right() - 0.028)
+                    .color(WHITE)
                     .draw();
             });
         }
@@ -1575,21 +1598,29 @@ impl Page for LibraryPage {
             let total_page = self.total_page();
             s.render_fader(ui, |ui| {
                 let cx = r.center().x;
-                let r = ui
-                    .text(tl!("page", "current" => self.current_page + 1, "total" => total_page))
-                    .pos(cx, r.bottom() + 0.034)
-                    .anchor(0.5, 0.)
+                let cy = r.bottom() + 0.046;
+                let page_text = tl!("page", "current" => self.current_page + 1, "total" => total_page);
+                let pt_w = ui.text(page_text.deref()).size(0.46).measure().w;
+                let badge = Rect::new(cx - pt_w * 0.5 - 0.030, cy - 0.028, pt_w + 0.060, 0.056);
+                ui.glass_panel(badge, badge.h * 0.5, 0.08);
+                ui.text(page_text)
+                    .pos(cx, cy)
+                    .anchor(0.5, 0.5)
                     .no_baseline()
-                    .size(0.5)
+                    .size(0.46)
+                    .color(WHITE)
                     .draw();
-                let dist = 0.3;
-                let ft = 0.024;
+                let dist = 0.28;
                 let prev_page = tl!("prev-page");
-                let r = ui.text(prev_page.deref()).pos(cx - dist, r.y).anchor(0.5, 0.).size(0.5).measure();
-                self.prev_page_btn.render_text(ui, r.feather(ft), t, prev_page, 0.5, false);
+                let prev_w = (ui.text(prev_page.deref()).size(0.46).measure().w + 0.054).max(0.16);
+                let prev_r = Rect::new(cx - dist - prev_w * 0.5, cy - 0.032, prev_w, 0.064);
+                self.prev_page_btn.config.radius = prev_r.h * 0.5;
+                self.prev_page_btn.render_text(ui, prev_r, t, prev_page, 0.46, false);
                 let next_page = tl!("next-page");
-                let r = ui.text(next_page.deref()).pos(cx + dist, r.y).anchor(0.5, 0.).size(0.5).measure();
-                self.next_page_btn.render_text(ui, r.feather(ft), t, next_page, 0.5, false);
+                let next_w = (ui.text(next_page.deref()).size(0.46).measure().w + 0.054).max(0.16);
+                let next_r = Rect::new(cx + dist - next_w * 0.5, cy - 0.032, next_w, 0.064);
+                self.next_page_btn.config.radius = next_r.h * 0.5;
+                self.next_page_btn.render_text(ui, next_r, t, next_page, 0.46, false);
             });
         }
         self.order_menu.render(ui, t, 1.);

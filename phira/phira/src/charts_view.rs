@@ -57,7 +57,7 @@ fn transit_time() -> Option<f32> {
     if get_data().prefer_reduced_motion {
         None
     } else {
-        Some(0.4)
+        Some(0.34)
     }
 }
 
@@ -137,7 +137,7 @@ impl ChartsView {
     pub fn new(icons: Arc<Icons>, rank_icons: [SafeTexture; 8]) -> Self {
         Self {
             scroll: Scroll::new(),
-            fader: Fader::new().with_distance(0.06),
+            fader: Fader::new().with_time(0.36).with_distance(0.045),
 
             icons,
             rank_icons,
@@ -631,9 +631,13 @@ impl ChartsView {
                 let p = (1. - p).powi(4);
                 let p = if transit.back { p } else { 1. - p };
                 let r = Rect::tween(&fr, &ui.screen_rect(), p);
-                let path = r.rounded(0.02 * (1. - p));
+                let rad = 0.028 * (1. - p);
+                let path = r.rounded(rad);
                 ui.fill_path(&path, (*transit.chart.illu.texture.1, r.feather(0.01 * (1. - p))));
-                ui.fill_path(&path, semi_black(0.55));
+                ui.fill_path(&path, Color::new(0.04, 0.06, 0.10, 0.50 * p + 0.30 * (1. - p)));
+                if p < 0.95 {
+                    ui.stroke_path(&path, 0.0022, Color::new(0.84, 0.92, 1.0, 0.28 * (1. - p)));
+                }
             }
         }
     }

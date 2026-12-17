@@ -283,6 +283,11 @@ pub struct DRectButton {
     pub inner: RectButton,
     last_touching: bool,
     start_time: Option<f32>,
+    from_p: f32,
+    toggle_val: Option<f32>,
+    toggle_from: f32,
+    toggle_target: bool,
+    toggle_start: Option<f32>,
     pub config: ShadowConfig,
     delta: f32,
     play_sound: bool,
@@ -293,13 +298,21 @@ impl Default for DRectButton {
     }
 }
 impl DRectButton {
-    pub const TIME: f32 = 0.2;
+    pub const TIME: f32 = 0.22;
+    const PRESS_IN_TIME: f32 = 0.11;
+    const PRESS_OUT_TIME: f32 = 0.24;
+    const TOGGLE_TIME: f32 = 0.22;
 
     pub fn new() -> Self {
         Self {
             inner: RectButton::new(),
             last_touching: false,
             start_time: None,
+            from_p: 1.,
+            toggle_val: None,
+            toggle_from: 0.,
+            toggle_target: false,
+            toggle_start: None,
             config: ShadowConfig::default(),
             delta: -0.006,
             play_sound: true,
@@ -308,16 +321,16 @@ impl DRectButton {
 
     pub fn build(&mut self, ui: &mut Ui, t: f32, r: Rect, f: impl FnOnce(&mut Ui, Path)) {
         self.inner.set(ui, r);
-        // let r = r.feather((1. - self.progress(t)) * self.delta);
         let ct = r.center();
         let ct = Vector::new(ct.x, ct.y);
         if PREFER_REDUCED_MOTION.load(Ordering::Relaxed) {
             f(ui, r.rounded(self.config.radius));
             return;
         }
+        let press = 1. - self.progress(t);
         ui.with(
             Matrix::new_translation(&-ct)
-                .append_scaling(1. - (1. - self.progress(t)) * 0.04)
+                .append_scaling(1. - press * 0.036)
                 .append_translation(&ct),
             |ui| {
                 f(ui, r.rounded(self.config.radius));
@@ -464,26 +477,142 @@ impl DRectButton {
         self
     }
 
-    pub fn progress(&mut self, t: f32) -> f32 {
-        if self.start_time.as_ref().is_some_and(|it| t > *it + Self::TIME) || PREFER_REDUCED_MOTION.load(Ordering::Relaxed) {
-            self.start_time = None;
+    fn eval_progress(&self, t: f32) -> f32 {
+        let target = if self.last_touching { 0. } else { 1. };
+        if PREFER_REDUCED_MOTION.load(Ordering::Relaxed) {
+            return target;
         }
-        let p = if let Some(time) = &self.start_time {
-            (t - time) / Self::TIME
-        } else {
-            1.
+        let Some(start) = self.start_time else {
+            return target;
         };
-        if self.last_touching {
-            1. - p
+        let dur = if self.last_touching {
+            Self::PRESS_IN_TIME
         } else {
-            p
+            Self::PRESS_OUT_TIME
+        };
+        let raw = ((t - start) / dur).clamp(0., 1.);
+        let eased = if self.last_touching {
+            1. - (1. - raw).powi(3)
+        } else {
+            1. - (1. - raw).powi(4)
+        };
+        self.from_p + (target - self.from_p) * eased
+    }
+
+    pub fn progress(&mut self, t: f32) -> f32 {
+        let dur = if self.last_touching {
+            Self::PRESS_IN_TIME
+        } else {
+            Self::PRESS_OUT_TIME
+        };
+        if self.start_time.is_some_and(|it| t >= it + dur) || PREFER_REDUCED_MOTION.load(Ordering::Relaxed) {
+            self.start_time = None;
+            self.from_p = if self.last_touching { 0. } else { 1. };
         }
+        self.eval_progress(t)
+    }
+
+    /// Renders a smoothly animated HarmonyOS capsule Toggle switch with
+    /// spring-eased knob glide, press stretch, and track color crossfade.
+    pub fn render_toggle(&mut self, ui: &mut Ui, r: Rect, t: f32, on: bool) {
+        let on_f = if on { 1. } else { 0. };
+        let val = if PREFER_REDUCED_MOTION.load(Ordering::Relaxed) {
+            self.toggle_val = Some(on_f);
+            self.toggle_target = on;
+            self.toggle_start = None;
+            on_f
+        } else {
+            match self.toggle_val {
+                None => {
+                    self.toggle_val = Some(on_f);
+                    self.toggle_from = on_f;
+                    self.toggle_target = on;
+                    self.toggle_start = None;
+                    on_f
+                }
+                Some(cur) => {
+                    if self.toggle_target != on {
+                        self.toggle_from = cur;
+                        self.toggle_target = on;
+                        self.toggle_start = Some(t);
+                    }
+                    let next = if let Some(st) = self.toggle_start {
+                        let raw = ((t - st) / Self::TOGGLE_TIME).clamp(0., 1.);
+                        if raw >= 1. {
+                            self.toggle_start = None;
+                            on_f
+                        } else {
+                            let eased = 1. - (1. - raw).powi(3);
+                            self.toggle_from + (on_f - self.toggle_from) * eased
+                        }
+                    } else {
+                        on_f
+                    };
+                    self.toggle_val = Some(next);
+                    next
+                }
+            }
+        };
+
+        let track_w = 0.132;
+        let track_h = 0.066;
+        let track = Rect::new(r.right() - track_w, r.center().y - track_h * 0.5, track_w, track_h);
+        let rad = track_h * 0.5;
+        self.config.radius = rad;
+        let press = 1. - self.progress(t);
+        self.build(ui, t, track, |ui, path| {
+            // Interpolate track color between translucent dark glass (off) and HarmonyOS Blue (on)
+            let top_c = Color::new(
+                0.24 * val + (1. - val) * (0.20 + press * 0.06) + press * 0.05 * val,
+                0.55 * val + (1. - val) * (0.24 + press * 0.06) + press * 0.05 * val,
+                1.00 * val + (1. - val) * (0.32 + press * 0.08),
+                0.52 + 0.46 * val + press * 0.06,
+            );
+            let bot_c = Color::new(
+                0.11 * val + (1. - val) * (0.12 + press * 0.04) + press * 0.04 * val,
+                0.40 * val + (1. - val) * (0.15 + press * 0.04) + press * 0.04 * val,
+                0.95 * val + (1. - val) * (0.21 + press * 0.06),
+                0.62 + 0.36 * val + press * 0.05,
+            );
+            ui.fill_path(&path, (top_c, (track.x, track.y), bot_c, (track.x, track.bottom())));
+            let rim = Color::new(
+                0.78 + 0.22 * (1. - val),
+                0.90 + 0.10 * (1. - val),
+                1.0,
+                0.26 + 0.24 * val + press * 0.18,
+            );
+            ui.stroke_path(&path, 0.0022, rim);
+
+            let knob_r = track_h * 0.39;
+            let stretch = press * 0.011;
+            let min_cx = track.x + track_h * 0.5;
+            let max_cx = track.right() - track_h * 0.5;
+            let knob_cx = min_cx + (max_cx - min_cx) * val;
+            let knob_cy = track.center().y;
+            let knob_rect = Rect::new(
+                knob_cx - knob_r - stretch * (1. - val * 0.5),
+                knob_cy - knob_r,
+                knob_r * 2. + stretch * 1.5,
+                knob_r * 2.,
+            );
+            rounded_rect_shadow(
+                ui,
+                knob_rect,
+                &ShadowConfig {
+                    radius: knob_r,
+                    elevation: 0.005,
+                    base: 0.35,
+                },
+            );
+            ui.fill_path(&knob_rect.rounded(knob_r), WHITE);
+        });
     }
 
     pub fn touch(&mut self, touch: &Touch, t: f32) -> bool {
         let res = self.inner.touch(touch);
         let touching = self.inner.touching();
         if self.last_touching != touching {
+            self.from_p = self.eval_progress(t);
             self.last_touching = touching;
             self.start_time = Some(t);
         }
@@ -495,6 +624,7 @@ impl DRectButton {
 
     pub fn long_touch(&mut self, touch: &Touch, t: f32, state: &mut LongTouchState) -> bool {
         if self.inner.long_touch(touch, t, state) {
+            self.from_p = self.eval_progress(t);
             self.last_touching = false;
             self.start_time = Some(t);
             if self.play_sound {
@@ -508,6 +638,7 @@ impl DRectButton {
 
     pub fn update_long_touch(&mut self, t: f32, state: &mut LongTouchState) -> bool {
         if self.inner.update_long_touch(t, state) {
+            self.from_p = self.eval_progress(t);
             self.last_touching = false;
             self.start_time = Some(t);
             if self.play_sound {
@@ -1049,6 +1180,59 @@ impl<'a> Ui<'a> {
         self.fill_path(path, (top_tint, (r.x, r.y), bot_tint, (r.x, r.bottom())));
     }
 
+    /// Renders a HarmonyOS 7 frosted optical glass modal container with soft
+    /// elevation shadow, deep translucent gradient, top specular sheen, and
+    /// luminous edge highlight.
+    pub fn glass_modal(&mut self, r: Rect, radius: f32) {
+        let path = r.rounded(radius);
+        rounded_rect_shadow(
+            self,
+            r,
+            &ShadowConfig {
+                radius,
+                elevation: 0.018,
+                base: 0.55,
+            },
+        );
+        self.fill_path(
+            &path,
+            (
+                Color::new(0.13, 0.16, 0.23, 0.94),
+                (r.x, r.y),
+                Color::new(0.08, 0.10, 0.15, 0.96),
+                (r.x, r.bottom()),
+            ),
+        );
+        self.fill_path(
+            &path,
+            (
+                Color::new(0.76, 0.89, 1.0, 0.09),
+                (r.x, r.y),
+                Color::new(0.76, 0.89, 1.0, 0.0),
+                (r.x, r.y + r.h * 0.34),
+            ),
+        );
+        self.stroke_path(
+            &path,
+            0.0028,
+            (
+                Color::new(0.82, 0.91, 1.0, 0.34),
+                (r.x, r.y),
+                Color::new(0.60, 0.72, 0.90, 0.10),
+                (r.x, r.bottom()),
+            ),
+        );
+    }
+
+    /// Renders a HarmonyOS Brand Blue glowing primary capsule surface.
+    pub fn accent_capsule_path(&mut self, r: Rect, path: &Path, glow: f32) {
+        let g = glow.clamp(0., 1.);
+        let top_c = Color::new(0.24 + g * 0.07, 0.55 + g * 0.07, 1.0, 0.96);
+        let bot_c = Color::new(0.11 + g * 0.05, 0.39 + g * 0.05, 0.94, 0.96);
+        self.fill_path(path, (top_c, (r.x, r.y), bot_c, (r.x, r.bottom())));
+        self.stroke_path(path, 0.0025, Color::new(0.80, 0.92, 1.0, 0.45 + g * 0.25));
+    }
+
     pub fn button(&mut self, id: &str, rect: Rect, text: impl Into<String>) -> bool {
         let text = text.into();
         STATE.with(|state| {
@@ -1078,13 +1262,15 @@ impl<'a> Ui<'a> {
             let s = 0.025;
             let text = self.text(text).pos(w, 0.).size(0.47).no_baseline().draw();
             let r = Rect::new(w / 2. - s, text.center().y - s, s * 2., s * 2.);
-            self.fill_path(
-                &r.rounded(0.01),
-                Color {
-                    a: if entry.is_some() { 0.5 } else { 1. },
-                    ..if *value { WHITE } else { self.background() }
-                },
-            );
+            let path = r.rounded(0.014);
+            let glow = if entry.is_some() { 0.8 } else { 0.0 };
+            if *value {
+                self.accent_capsule_path(r, &path, glow);
+                let inner = r.feather(-0.014);
+                self.fill_path(&inner.rounded(inner.h * 0.5), WHITE);
+            } else {
+                self.glass_card_path(r, &path, glow);
+            }
             let r = Rect::new(r.x, r.y, text.right() - r.x, (text.bottom() - r.y).max(w));
             if self.clicked(r, entry) {
                 *value ^= true;
@@ -1127,15 +1313,20 @@ impl<'a> Ui<'a> {
             let entry = state.entry(text.clone()).or_default();
 
             let len = length.unwrap_or(0.3);
-            let s = 0.002;
+            let s = 0.005;
             let tr = self.text(format!("{text}: {value:.3}")).size(0.4).draw();
-            let cy = tr.h + 0.03;
+            let cy = tr.h + 0.032;
             let r = Rect::new(0., cy - s, len, s * 2.);
-            self.fill_rect(r, WHITE);
+            self.fill_path(&r.rounded(s), semi_white(0.20));
             let p = (*value - range.start) / (range.end - range.start);
             let p = p.clamp(0., 1.);
-            self.fill_circle(len * p, cy, 0.015, self.accent());
-            let r = r.feather(0.015 - s);
+            if p > 0.001 {
+                let fill_r = Rect::new(0., cy - s, (len * p).max(s * 2.), s * 2.);
+                self.fill_path(&fill_r.rounded(s), self.accent());
+            }
+            self.fill_circle(len * p, cy, 0.017, WHITE);
+            self.stroke_circle(len * p, cy, 0.017, 0.0025, Color::new(0.45, 0.72, 1.0, 0.55));
+            let r = r.feather(0.016 - s);
             let r = self.rect_to_global(r);
             self.ensure_touches();
             if let Some(id) = entry {
@@ -1156,9 +1347,9 @@ impl<'a> Ui<'a> {
             }
 
             let s = 0.025;
-            let mut x = len + 0.02;
+            let mut x = len + 0.024;
             let r = Rect::new(x, cy - s, s * 2., s * 2.);
-            self.fill_path(&r.rounded(0.008), self.background());
+            self.glass_panel(r, s, 0.0);
             self.text("-")
                 .pos(r.center().x, r.center().y)
                 .anchor(0.5, 0.5)
@@ -1169,9 +1360,9 @@ impl<'a> Ui<'a> {
             if self.clicked(r, state.entry(format!("{text}:-")).or_default()) {
                 *value = (*value - step).max(range.start);
             }
-            x += s * 2. + 0.01;
+            x += s * 2. + 0.012;
             let r = Rect::new(x, cy - s, s * 2., s * 2.);
-            self.fill_path(&r.rounded(0.008), self.background());
+            self.glass_panel(r, s, 0.0);
             self.text("+")
                 .pos(r.center().x, r.center().y)
                 .anchor(0.5, 0.5)
@@ -1310,14 +1501,22 @@ impl<'a> Ui<'a> {
     }
 
     pub fn full_loading<'b>(&mut self, text: impl Into<Cow<'b, str>>, t: f32) {
-        self.fill_rect(self.screen_rect(), semi_black(0.6));
-        self.loading(0., -0.03, t, WHITE, ());
-        self.text(text.into()).pos(0., 0.05).anchor(0.5, 0.).size(0.6).draw();
+        let text = text.into();
+        self.fill_rect(self.screen_rect(), Color::new(0.02, 0.03, 0.06, 0.58));
+        let tw = self.text(text.as_ref()).size(0.54).measure().w;
+        let hw = (tw * 0.5 + 0.09).max(0.22);
+        let hh = 0.145;
+        let hud = Rect::new(-hw, -hh, hw * 2., hh * 2.);
+        self.glass_modal(hud, 0.040);
+        self.loading(0., -0.032, t, Color::new(0.45, 0.74, 1.0, 1.0), LoadingParams { radius: 0.044, width: 0.010, ..Default::default() });
+        self.text(text).pos(0., 0.046).anchor(0.5, 0.).size(0.54).color(WHITE).draw();
     }
 
     pub fn full_loading_simple(&mut self, t: f32) {
-        self.fill_rect(self.screen_rect(), semi_black(0.6));
-        self.loading(0., 0., t, WHITE, ());
+        self.fill_rect(self.screen_rect(), Color::new(0.02, 0.03, 0.06, 0.54));
+        let hud = Rect::new(-0.125, -0.125, 0.25, 0.25);
+        self.glass_modal(hud, 0.044);
+        self.loading(0., 0., t, Color::new(0.45, 0.74, 1.0, 1.0), LoadingParams { radius: 0.048, width: 0.011, ..Default::default() });
     }
 
     pub fn main_sub_colors(use_black: bool, alpha: f32) -> (Color, Color) {

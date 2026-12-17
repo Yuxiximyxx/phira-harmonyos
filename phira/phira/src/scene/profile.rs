@@ -16,12 +16,13 @@ use macroquad::prelude::*;
 #[cfg(feature = "hykb")]
 use prpr::scene::{request_input, return_input, take_input};
 use prpr::{
-    ext::{open_url, semi_black, semi_white, RectExt, SafeTexture, ScaleType, BLACK_TEXTURE},
+    core::BOLD_FONT,
+    ext::{open_url, semi_white, RectExt, SafeTexture, ScaleType, BLACK_TEXTURE},
     judge::icon_index,
     scene::{request_file, return_file, show_error, show_message, take_file, NextScene, Scene},
     task::Task,
     time::TimeManager,
-    ui::{button_hit, rounded_rect_shadow, DRectButton, Dialog, RectButton, Scroll, ShadowConfig, Ui},
+    ui::{button_hit, DRectButton, Dialog, RectButton, Scroll, Ui},
 };
 use serde_json::json;
 use std::sync::{
@@ -430,169 +431,211 @@ impl Scene for ProfileScene {
         set_camera(&ui.camera());
         let t = tm.now() as f32;
 
-        let r = ui.screen_rect();
-        ui.fill_rect(r, (*self.background, r));
-        let r = ui.back_rect();
-        ui.fill_rect(r, (*self.icon_back, r));
-        self.btn_back.set(ui, r);
+        let sr = ui.screen_rect();
+        ui.fill_rect(sr, (*self.background, sr));
+        ui.fill_rect(sr, Color::new(0.03, 0.05, 0.09, 0.36));
+        let back_r = ui.back_rect();
+        self.btn_back.set(ui, back_r);
+        let back_glow = if self.btn_back.touching() { 0.85 } else { 0.0 };
+        ui.glass_panel(back_r, back_r.h * 0.5, back_glow);
+        let back_ir = back_r.feather(-0.021);
+        ui.fill_rect(back_ir, (*self.icon_back, back_ir, ScaleType::Fit));
 
-        let r = Rect::new(-0.85, -ui.top + 0.1, 0.6, 2.);
-        let radius = 0.02;
-        rounded_rect_shadow(
-            ui,
-            r,
-            &ShadowConfig {
-                radius,
-                elevation: 0.01,
-                ..Default::default()
-            },
-        );
-        ui.fill_path(&r.rounded(radius), ui.background());
+        let r = Rect::new(-0.92, -ui.top + 0.16, 0.58, ui.top * 2. - 0.21);
+        ui.glass_panel(r, 0.036, 0.04);
 
         if let Some(user) = &self.user {
             ui.scope(|ui| {
                 ui.dx(r.x);
                 ui.dy(r.y);
-                self.pf_scroll.size((r.w, ui.top - r.y));
+                self.pf_scroll.size((r.w, r.h));
                 self.pf_scroll.render(ui, |ui| {
                     ui.dx(-r.x);
                     ui.dy(-r.y);
                     let ow = r.w;
                     let oy = r.y;
-                    let pad = 0.02;
+                    let pad = 0.028;
                     let mw = r.w - pad * 2.;
                     let cx = r.center().x;
-                    let radius = 0.12;
-                    let r = ui.avatar(cx, r.y + radius + 0.05, radius, t, UserManager::opt_avatar(self.id, &self.icons.user));
+                    let radius = 0.115;
+                    let r = ui.avatar(cx, r.y + radius + 0.046, radius, t, UserManager::opt_avatar(self.id, &self.icons.user));
                     self.avatar_btn.set(ui, r);
                     let r = ui
                         .text(&user.name)
                         .size(0.74)
-                        .pos(cx, r.bottom() + 0.03)
+                        .pos(cx, r.bottom() + 0.028)
                         .anchor(0.5, 0.)
                         .max_width(mw)
                         .color(user.name_color())
-                        .draw();
+                        .draw_using(&BOLD_FONT);
                     self.btn_name.set(ui, r);
                     let r = ui
                         .text(format!("#{}", self.id))
                         .size(0.35)
-                        .pos(cx, r.bottom() + 0.01)
+                        .pos(cx, r.bottom() + 0.008)
                         .anchor(0.5, 0.)
-                        .color(semi_white(0.5))
+                        .color(semi_white(0.52))
                         .draw();
-                    let r = ui
-                        .text(format!("RKS {:.2}", user.rks))
-                        .size(0.5)
-                        .pos(cx, r.bottom() + 0.01)
-                        .anchor(0.5, 0.)
+                    let rks_text = format!("RKS {:.2}", user.rks);
+                    let rks_w = ui.text(&rks_text).size(0.46).measure().w;
+                    let rks_pill = Rect::new(cx - rks_w * 0.5 - 0.028, r.bottom() + 0.016, rks_w + 0.056, 0.058);
+                    let rks_path = rks_pill.rounded(rks_pill.h * 0.5);
+                    ui.glass_tint_path(rks_pill, &rks_path, ui.accent(), 0.25);
+                    ui.text(rks_text)
+                        .size(0.46)
+                        .pos(cx, rks_pill.center().y)
+                        .anchor(0.5, 0.5)
+                        .no_baseline()
+                        .color(WHITE)
                         .draw();
                     let mut r = ui
                         .text(user.bio.as_deref().unwrap_or(""))
-                        .pos(cx, r.bottom() + 0.01)
+                        .pos(cx, rks_pill.bottom() + 0.016)
                         .anchor(0.5, 0.)
                         .multiline()
                         .max_width(mw)
                         .size(0.4)
+                        .color(semi_white(0.84))
                         .draw();
                     if !self.user_badges.is_empty() {
                         r = ui
                             .text(self.user_badges.join(" "))
-                            .pos(cx, r.bottom() + 0.01)
+                            .pos(cx, r.bottom() + 0.012)
                             .anchor(0.5, 0.)
-                            .size(0.5)
+                            .size(0.46)
                             .draw();
                     }
                     let r = ui
                         .text(tl!("last-login", "time" => user.last_login.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string()))
-                        .pos(cx, r.bottom() + 0.01)
+                        .pos(cx, r.bottom() + 0.014)
                         .anchor(0.5, 0.)
-                        .size(0.4)
-                        .color(semi_white(0.6))
+                        .size(0.36)
+                        .color(semi_white(0.56))
                         .draw();
-                    let hw = 0.2;
-                    let mut r = Rect::new(r.center().x - hw, r.bottom() + 0.02, hw * 2., 0.1);
-                    self.btn_open_web.render_text(ui, r, t, ttl!("open-in-web"), 0.6, true);
-                    r.y += r.h + 0.02;
+                    let hw = 0.21;
+                    let bh = 0.088;
+                    let mut r = Rect::new(cx - hw, r.bottom() + 0.026, hw * 2., bh);
+                    self.btn_open_web.config.radius = bh * 0.5;
+                    self.btn_open_web.render_text(ui, r, t, ttl!("open-in-web"), 0.50, true);
+                    r.y += r.h + 0.018;
                     if get_data().me.as_ref().is_some_and(|it| it.id == self.id) {
-                        self.btn_web_login.render_text(ui, r, t, tl!("web-login"), 0.6, true);
-                        r.y += r.h + 0.02;
-                        self.btn_logout.render_text(ui, r, t, tl!("logout"), 0.6, true);
-                        r.y += r.h + 0.02;
-                        self.btn_delete.render_text_color(ui, r, t, tl!("delete"), 0.6, true, RED);
+                        self.btn_web_login.config.radius = bh * 0.5;
+                        self.btn_web_login.render_text(ui, r, t, tl!("web-login"), 0.50, false);
+                        r.y += r.h + 0.018;
+                        self.btn_logout.config.radius = bh * 0.5;
+                        self.btn_logout.render_text(ui, r, t, tl!("logout"), 0.50, false);
+                        r.y += r.h + 0.018;
+                        self.btn_delete.config.radius = bh * 0.5;
+                        self.btn_delete
+                            .render_text_color(ui, r, t, tl!("delete"), 0.50, false, Color::from_hex_rgb(0xff6961));
                         // Pure-HYKB players (bound, no email) can migrate their
                         // binding onto an existing email account. There is no
                         // in-app bind/unbind: email sessions run GTS
                         // anti-addiction and never touch the HYKB login SDK.
                         #[cfg(feature = "hykb")]
                         if get_data().me.as_ref().is_some_and(|it| it.hykb_uid.is_some() && it.email.is_none()) {
-                            r.y += r.h + 0.02;
-                            self.btn_transfer.render_text(ui, r, t, tl!("hykb-transfer"), 0.6, true);
+                            r.y += r.h + 0.018;
+                            self.btn_transfer.config.radius = bh * 0.5;
+                            self.btn_transfer.render_text(ui, r, t, tl!("hykb-transfer"), 0.50, false);
                         }
                     }
                     (ow, r.bottom() - oy + 0.04)
                 });
             });
         } else {
-            ui.loading(r.center().x, (r.y + r.bottom().min(ui.top)) / 2., t, WHITE, ());
+            ui.loading(r.center().x, r.center().y, t, Color::new(0.45, 0.74, 1.0, 1.0), ());
         }
 
-        let r = Rect::new(r.right() + 0.05, r.y, 0.9 - r.right(), 1.5);
+        let r = Rect::new(r.right() + 0.036, r.y, 0.94 - r.right() - 0.036, r.h);
         if let Some(items) = &mut self.record_items {
             self.fader.reset();
             self.fader.for_sub(|f| {
                 ui.scope(|ui| {
                     ui.dx(r.x);
-                    ui.dy(-ui.top);
+                    ui.dy(r.y);
                     let o = self.scroll.y_scroller.offset;
-                    self.scroll.size((r.w, ui.top * 2.));
+                    self.scroll.size((r.w, r.h));
                     self.scroll.render(ui, |ui| {
                         let n = items.len();
-                        let h = 0.2;
-                        let pad = 0.02;
+                        let h = 0.21;
+                        let pad = 0.016;
                         let mut iter = items.iter_mut();
                         for i in 0..n.div_ceil(2) {
                             for j in 0..(n - i * 2).min(2) {
                                 let Some(item) = iter.next() else { unreachable!() };
                                 f.render(ui, t, |ui| {
-                                    let r = Rect::new(j as f32 * r.w / 2. + pad, r.y + ui.top + i as f32 * h, r.w / 2. - pad * 2., h - pad * 2.);
+                                    let cr = Rect::new(j as f32 * r.w / 2. + pad, i as f32 * h + pad, r.w / 2. - pad * 2., h - pad * 2.);
                                     item.btn.invalidate();
-                                    if r.y - o > ui.top * 2. || r.bottom() - o < 0. {
+                                    if cr.y - o > r.h || cr.bottom() - o < 0. {
                                         return;
                                     }
                                     item.illu.notify();
-                                    item.btn.render_shadow(ui, r, t, |ui, path| {
-                                        ui.fill_path(&path, (*item.illu.texture.0, r));
-                                        ui.fill_path(&path, semi_black(0.6));
+                                    item.btn.config.radius = 0.028;
+                                    let press = 1. - item.btn.progress(t);
+                                    item.btn.render_shadow(ui, cr, t, |ui, path| {
+                                        ui.fill_path(&path, (*item.illu.texture.0, cr));
+                                        ui.fill_path(
+                                            &path,
+                                            (
+                                                Color::new(0.04, 0.06, 0.11, 0.42),
+                                                (cr.x, cr.y),
+                                                Color::new(0.03, 0.05, 0.09, 0.84),
+                                                (cr.x, cr.bottom()),
+                                            ),
+                                        );
+                                        ui.stroke_path(
+                                            &path,
+                                            0.0022,
+                                            (
+                                                Color::new(0.84, 0.92, 1.0, 0.26 + press * 0.28),
+                                                (cr.x, cr.y),
+                                                Color::new(0.60, 0.72, 0.92, 0.10 + press * 0.14),
+                                                (cr.x, cr.bottom()),
+                                            ),
+                                        );
                                     });
 
                                     let icon = icon_index(item.record.score as _, item.record.full_combo);
-                                    let s = r.h - pad * 2.;
-                                    let ir = Rect::new(r.x + pad, r.y + pad, s, s);
+                                    let s = cr.h - pad * 2.2;
+                                    let ir = Rect::new(cr.x + pad * 1.1, cr.center().y - s * 0.5, s, s);
                                     ui.fill_rect(ir, (*self.rank_icons[icon], ir, ScaleType::Fit));
 
-                                    let lf = ir.right() + 0.02;
+                                    let lf = ir.right() + 0.022;
 
                                     if let Some(Ok(name)) = item.name.get().as_ref() {
-                                        ui.text(name).pos(lf, ir.y).max_width(r.right() - lf - 0.03).size(0.56).draw();
+                                        ui.text(name)
+                                            .pos(lf, ir.y + 0.004)
+                                            .max_width(cr.right() - lf - 0.024)
+                                            .size(0.52)
+                                            .color(WHITE)
+                                            .draw();
                                     }
 
-                                    ui.text(format!("{:07} {}", item.record.score, if item.record.full_combo { "[FC]" } else { "" }))
-                                        .pos(lf, ir.bottom() - 0.02)
+                                    let sc_r = ui
+                                        .text(format!("{:07}", item.record.score))
+                                        .pos(lf, ir.bottom() - 0.012)
                                         .anchor(0., 1.)
-                                        .size(0.6)
-                                        .color(semi_white(0.6))
-                                        .draw();
+                                        .size(0.58)
+                                        .color(Color::new(0.82, 0.91, 1.0, 0.92))
+                                        .draw_using(&BOLD_FONT);
+                                    if item.record.full_combo {
+                                        ui.text("FC")
+                                            .pos(sc_r.right() + 0.016, ir.bottom() - 0.015)
+                                            .anchor(0., 1.)
+                                            .size(0.42)
+                                            .color(Color::from_hex_rgb(0x38bdf8))
+                                            .draw_using(&BOLD_FONT);
+                                    }
                                 });
                             }
                         }
-                        (r.w, r.y + ui.top + h * n.div_ceil(2) as f32 + 0.04)
+                        (r.w, h * n.div_ceil(2) as f32 + 0.04)
                     })
                 });
             });
         } else {
             let ct = r.center();
-            ui.loading(ct.x, ct.y, t, WHITE, ());
+            ui.loading(ct.x, ct.y, t, Color::new(0.45, 0.74, 1.0, 1.0), ());
         }
 
         if let Some(opening) = &mut self.chart_opening {

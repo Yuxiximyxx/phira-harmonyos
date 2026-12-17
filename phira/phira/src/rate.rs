@@ -4,7 +4,7 @@ use crate::page::Fader;
 use macroquad::prelude::*;
 use prpr::{
     core::BOLD_FONT,
-    ext::{semi_black, semi_white, RectExt, SafeTexture, ScaleType},
+    ext::{semi_white, RectExt, SafeTexture, ScaleType},
     ui::{DRectButton, Ui},
 };
 
@@ -57,16 +57,17 @@ impl Rate {
                 }
                 self.score = self.score.clamp(0, 10);
             }
+            let gold = Color::from_hex_rgb(0xffca28);
             for i in 0..5 {
                 let pos = (i as f32 - 2.) * (pad + s);
                 let r = Rect::new(pos, s / 2., 0., 0.).feather(s / 2.);
                 if self.score >= (i + 1) * 2 {
-                    ui.fill_rect(r, (**icon_star, r, ScaleType::Fit));
+                    ui.fill_rect(r, (**icon_star, r, ScaleType::Fit, gold));
                 } else {
                     ui.fill_rect(r, (**icon_star, r, ScaleType::Fit, cc));
                     if self.score == i * 2 + 1 {
                         let hr = Rect { w: r.w / 2., ..r };
-                        ui.fill_rect(hr, (**icon_star, r, ScaleType::Fit));
+                        ui.fill_rect(hr, (**icon_star, r, ScaleType::Fit, gold));
                     }
                 }
             }
@@ -94,7 +95,7 @@ pub struct RateDialog {
 impl RateDialog {
     pub fn new(icon_star: SafeTexture, range: bool) -> Self {
         Self {
-            fader: Fader::new().with_distance(-0.4).with_time(0.5),
+            fader: Fader::new().with_distance(-0.14).with_time(0.32),
             show: false,
 
             icon_star,
@@ -171,21 +172,21 @@ impl RateDialog {
         self.fader.reset();
         if self.show || self.fader.transiting() {
             let p = if self.show { 1. } else { -self.fader.progress(t) };
-            ui.fill_rect(ui.screen_rect(), semi_black(p * 0.7));
+            ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, p * 0.65));
             let wr = self.dialog_rect();
             self.fader.for_sub(|f| {
                 f.render(ui, t, |ui| {
-                    ui.fill_path(&wr.rounded(0.02), ui.background());
+                    ui.glass_modal(wr, 0.044);
                     let r = ui
                         .text(if self.rate_upper.is_some() { tl!("filter") } else { tl!("rate") })
-                        .pos(wr.x + 0.04, wr.y + 0.033)
-                        .size(0.9)
+                        .pos(wr.x + 0.044, wr.y + 0.034)
+                        .size(0.92)
                         .draw_using(&BOLD_FONT);
-                    let bh = 0.09;
+                    let bh = 0.092;
                     ui.scope(|ui| {
                         ui.dy(r.bottom() + 0.04);
                         if self.rate_upper.is_some() {
-                            let h = ui.text(tl!("lower-bound")).pos(wr.center().x, 0.).anchor(0.5, 0.).size(0.5).draw().h;
+                            let h = ui.text(tl!("lower-bound")).pos(wr.center().x, 0.).anchor(0.5, 0.).size(0.48).draw().h;
                             ui.dy(h + 0.02);
                         } else {
                             ui.dy(0.03);
@@ -196,22 +197,25 @@ impl RateDialog {
                         }
                         ui.dy(h + 0.03);
                         if let Some(upper) = &mut self.rate_upper {
-                            let h = ui.text(tl!("upper-bound")).pos(wr.center().x, 0.).anchor(0.5, 0.).size(0.5).draw().h;
+                            let h = ui.text(tl!("upper-bound")).pos(wr.center().x, 0.).anchor(0.5, 0.).size(0.48).draw().h;
                             ui.dy(h + 0.02);
                             upper.render(ui, &self.icon_star);
                             self.rate.score = self.rate.score.min(upper.score);
                         }
                     });
-                    let pad = 0.02;
+                    let pad = 0.032;
                     if self.rate_upper.is_none() {
                         let bw = (wr.w - pad * 3.) / 2.;
-                        let mut r = Rect::new(wr.x + pad, wr.bottom() - 0.02 - bh, bw, bh);
-                        self.btn_cancel.render_text(ui, r, t, tl!("cancel"), 0.5, true);
+                        let mut r = Rect::new(wr.x + pad, wr.bottom() - 0.028 - bh, bw, bh);
+                        self.btn_cancel.config.radius = bh * 0.5;
+                        self.btn_confirm.config.radius = bh * 0.5;
+                        self.btn_cancel.render_text(ui, r, t, tl!("cancel"), 0.48, false);
                         r.x += bw + pad;
-                        self.btn_confirm.render_text(ui, r, t, tl!("confirm"), 0.5, true);
+                        self.btn_confirm.render_text(ui, r, t, tl!("confirm"), 0.48, true);
                     } else {
-                        let r = Rect::new(wr.x, wr.bottom() - 0.02 - bh, wr.w, bh).nonuniform_feather(-pad, 0.);
-                        self.btn_tags.render_text(ui, r, t, tl!("filter-by-tags"), 0.5, true);
+                        let r = Rect::new(wr.x, wr.bottom() - 0.028 - bh, wr.w, bh).nonuniform_feather(-pad, 0.);
+                        self.btn_tags.config.radius = bh * 0.5;
+                        self.btn_tags.render_text(ui, r, t, tl!("filter-by-tags"), 0.48, true);
                     }
                 });
             });

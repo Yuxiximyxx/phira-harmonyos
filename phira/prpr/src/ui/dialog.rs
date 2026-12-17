@@ -1,9 +1,14 @@
 prpr_l10n::tl_file!("dialog");
 
-use super::{DRectButton, RectButton, Scroll, Ui};
-use crate::{core::BOLD_FONT, ext::RectExt, scene::show_message};
+use super::{DRectButton, RectButton, Scroll, Ui, PREFER_REDUCED_MOTION};
+use crate::{
+    core::{Matrix, Vector, BOLD_FONT},
+    ext::RectExt,
+    scene::show_message,
+};
 use anyhow::Error;
 use macroquad::prelude::*;
+use std::sync::atomic::Ordering;
 
 const WIDTH_RADIO: f32 = 0.5;
 const HEIGHT_RATIO: f32 = 0.7;
@@ -36,6 +41,7 @@ pub struct Dialog {
 
     countdown_start: f64,
     countdown_seconds: i32,
+    enter_time: Option<f32>,
 }
 
 impl Default for Dialog {
@@ -60,6 +66,7 @@ impl Default for Dialog {
 
             countdown_start: 0.0,
             countdown_seconds: -1,
+            enter_time: None,
         }
     }
 }
@@ -215,7 +222,17 @@ impl Dialog {
     }
 
     pub fn render(&mut self, ui: &mut Ui, t: f32) {
-        ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, 0.62));
+        let enter_start = *self.enter_time.get_or_insert(t);
+        let anim_p = if PREFER_REDUCED_MOTION.load(Ordering::Relaxed) {
+            1.
+        } else {
+            ((t - enter_start) / 0.24).clamp(0., 1.)
+        };
+        let eased = 1. - (1. - anim_p).powi(4);
+        let scale = 0.92 + 0.08 * eased;
+        let dy = (1. - eased) * 0.026;
+
+        ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, 0.62 * eased));
 
         let mh = ui.top * 2. * HEIGHT_RATIO;
         let s = 0.028;
@@ -242,115 +259,96 @@ impl Dialog {
         wr.x = -wr.w / 2.;
         wr.y = -wr.h / 2.;
         self.window_rect = Some(ui.rect_to_global(wr));
-        let dlg_rad = 0.044;
-        let dlg_path = wr.rounded(dlg_rad);
-        super::rounded_rect_shadow(
-            ui,
-            wr,
-            &super::ShadowConfig {
-                radius: dlg_rad,
-                elevation: 0.018,
-                base: 0.55,
-            },
-        );
-        ui.fill_path(
-            &dlg_path,
-            (
-                Color::new(0.13, 0.16, 0.23, 0.94),
-                (wr.x, wr.y),
-                Color::new(0.08, 0.10, 0.15, 0.96),
-                (wr.x, wr.bottom()),
-            ),
-        );
-        ui.stroke_path(
-            &dlg_path,
-            0.0028,
-            (
-                Color::new(0.82, 0.91, 1.0, 0.34),
-                (wr.x, wr.y),
-                Color::new(0.60, 0.72, 0.90, 0.10),
-                (wr.x, wr.bottom()),
-            ),
-        );
+        let ct = wr.center();
+        let ct_v = Vector::new(ct.x, ct.y);
+        let mat = Matrix::new_translation(&-ct_v)
+            .append_scaling(scale)
+            .append_translation(&(ct_v + Vector::new(0., dy)));
 
-        ui.scope(|ui| {
-            let s = 0.01;
-            let pad = 0.02;
-            let mut h = 0.;
-            macro_rules! dy {
-                ($val:expr) => {{
-                    let dy = $val;
-                    h += dy;
-                    ui.dy(dy);
-                }};
-            }
-            dy!(wr.y + s * 3.);
-            let r = ui
-                .text(&self.title)
-                .pos(wr.x + pad * 2., 0.)
-                .anchor(0., 0.)
-                .size(0.95)
-                .max_width(wr.w - pad * 2.)
-                .no_baseline()
-                .draw_using(&BOLD_FONT);
-            dy!(r.h + s * 2.);
-            self.scroll.size((wr.w - pad * 2., wr.bottom() - h - bh - s * 2.));
-            ui.dx(wr.x + pad);
-            self.scroll.render(ui, |ui| {
-                let r = ui
-                    .text(&self.message)
-                    .pos(pad, 0.)
-                    .size(0.5)
-                    .max_width(wr.w - pad * 3.)
-                    .multiline()
-                    .draw();
-                self.text_btn.set(ui, r);
-                ui.dy(r.h + 0.04);
+        ui.alpha(eased, |ui| {
+            ui.with(mat, |ui| {
+                ui.glass_modal(wr, 0.044);
 
-                let accent = ui.accent();
-                let mut link_h = 0.;
-                for ((label, _url), btn) in self.links.iter().zip(self.link_buttons.iter_mut()) {
-                    let lr = ui
-                        .text(label)
-                        .pos(pad, 0.)
-                        .anchor(0., 0.)
-                        .size(0.45)
-                        .max_width(wr.w - pad * 3.)
-                        .color(accent)
-                        .draw();
-                    // underline
-                    ui.fill_rect(Rect::new(lr.x, lr.bottom() + 0.005, lr.w, 0.004), accent);
-                    // generous tap target
-                    btn.set(ui, lr.feather(0.012));
-                    let dh = lr.h + 0.03;
-                    link_h += dh;
-                    ui.dy(dh);
-                }
-
-                (r.w, r.h + 0.04 + link_h)
-            });
-        });
-        ui.scope(|ui| {
-            let bw = (wr.w - pad * (self.buttons.len() + 1) as f32) / self.buttons.len() as f32;
-            let mut r = Rect::new(wr.x + pad, wr.bottom() - s - bh, bw, bh);
-            let n = self.buttons.len();
-            for (i, (text, btn)) in self.buttons.iter().zip(self.rect_buttons.iter_mut()).enumerate() {
-                let display_text = if self.countdown_seconds > 0 && i == n - 1 {
-                    let remaining = self.countdown_seconds as f64 - (t as f64 - self.countdown_start);
-                    let remaining = (remaining.max(0.0).ceil() as i32).max(0);
-                    if remaining > 0 {
-                        format!("{} ({})", text, remaining)
-                    } else {
-                        text.clone()
+                ui.scope(|ui| {
+                    let s = 0.01;
+                    let pad = 0.02;
+                    let mut h = 0.;
+                    macro_rules! dy {
+                        ($val:expr) => {{
+                            let dy = $val;
+                            h += dy;
+                            ui.dy(dy);
+                        }};
                     }
-                } else {
-                    text.clone()
-                };
-                btn.config.radius = bh * 0.5;
-                let is_primary = i + 1 == n;
-                btn.render_text(ui, r, t, display_text, 0.48, is_primary);
-                r.x += bw + pad;
-            }
+                    dy!(wr.y + s * 3.);
+                    let r = ui
+                        .text(&self.title)
+                        .pos(wr.x + pad * 2., 0.)
+                        .anchor(0., 0.)
+                        .size(0.95)
+                        .max_width(wr.w - pad * 2.)
+                        .no_baseline()
+                        .draw_using(&BOLD_FONT);
+                    dy!(r.h + s * 2.);
+                    self.scroll.size((wr.w - pad * 2., wr.bottom() - h - bh - s * 2.));
+                    ui.dx(wr.x + pad);
+                    self.scroll.render(ui, |ui| {
+                        let r = ui
+                            .text(&self.message)
+                            .pos(pad, 0.)
+                            .size(0.5)
+                            .max_width(wr.w - pad * 3.)
+                            .multiline()
+                            .draw();
+                        self.text_btn.set(ui, r);
+                        ui.dy(r.h + 0.04);
+
+                        let accent = ui.accent();
+                        let mut link_h = 0.;
+                        for ((label, _url), btn) in self.links.iter().zip(self.link_buttons.iter_mut()) {
+                            let lr = ui
+                                .text(label)
+                                .pos(pad, 0.)
+                                .anchor(0., 0.)
+                                .size(0.45)
+                                .max_width(wr.w - pad * 3.)
+                                .color(accent)
+                                .draw();
+                            // underline
+                            ui.fill_rect(Rect::new(lr.x, lr.bottom() + 0.005, lr.w, 0.004), accent);
+                            // generous tap target
+                            btn.set(ui, lr.feather(0.012));
+                            let dh = lr.h + 0.03;
+                            link_h += dh;
+                            ui.dy(dh);
+                        }
+
+                        (r.w, r.h + 0.04 + link_h)
+                    });
+                });
+                ui.scope(|ui| {
+                    let bw = (wr.w - pad * (self.buttons.len() + 1) as f32) / self.buttons.len() as f32;
+                    let mut r = Rect::new(wr.x + pad, wr.bottom() - s - bh, bw, bh);
+                    let n = self.buttons.len();
+                    for (i, (text, btn)) in self.buttons.iter().zip(self.rect_buttons.iter_mut()).enumerate() {
+                        let display_text = if self.countdown_seconds > 0 && i == n - 1 {
+                            let remaining = self.countdown_seconds as f64 - (t as f64 - self.countdown_start);
+                            let remaining = (remaining.max(0.0).ceil() as i32).max(0);
+                            if remaining > 0 {
+                                format!("{} ({})", text, remaining)
+                            } else {
+                                text.clone()
+                            }
+                        } else {
+                            text.clone()
+                        };
+                        btn.config.radius = bh * 0.5;
+                        let is_primary = i + 1 == n;
+                        btn.render_text(ui, r, t, display_text, 0.48, is_primary);
+                        r.x += bw + pad;
+                    }
+                });
+            });
         });
     }
 }

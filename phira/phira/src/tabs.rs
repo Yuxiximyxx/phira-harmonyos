@@ -32,9 +32,9 @@ impl<T> Tabs<T> {
     const LEFT: f32 = -0.955;
     const WIDTH: f32 = 0.24;
     const ITEM_H: f32 = 0.115;
-    const DURATIONS: (f32, f32) = (0.24, 0.35);
-    const CONTENT_DY: f32 = 0.06;
-    const CONTENT_DURATION: f32 = 0.4;
+    const DURATIONS: (f32, f32) = (0.18, 0.28);
+    const CONTENT_DY: f32 = 0.045;
+    const CONTENT_DURATION: f32 = 0.28;
 
     pub fn new(items: impl IntoIterator<Item = (T, TitleFn)>) -> Self {
         Tabs {
@@ -130,6 +130,10 @@ impl<T> Tabs<T> {
                 self.y_lower.alter_to(r.bottom());
             }
             item.btn.set(ui, r);
+            if first && index != self.selected && item.btn.touching() {
+                let hr = r.nonuniform_feather(0.0, -0.009);
+                ui.fill_path(&hr.rounded(hr.h * 0.5), Color::new(1., 1., 1., 0.10));
+            }
             ui.text((item.title)())
                 .pos(r.center().x, r.center().y)
                 .anchor(0.5, 0.5)

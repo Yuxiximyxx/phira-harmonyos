@@ -14,7 +14,7 @@ use anyhow::Result;
 use macroquad::prelude::*;
 use prpr::{
     core::{NoteStyle, ParticleEmitter, ResPackInfo, ResourcePack},
-    ext::{create_audio_manger, poll_future, semi_black, semi_white, LocalTask, RectExt, SafeTexture, ScaleType},
+    ext::{create_audio_manger, poll_future, semi_white, LocalTask, RectExt, SafeTexture, ScaleType},
     scene::{request_file, show_error, show_message},
     ui::{DRectButton, Dialog, Scroll, Ui},
 };
@@ -318,7 +318,7 @@ impl Page for ResPackPage {
         let r = Rect::new(-0.92, cr.y, 0.47, cr.h);
 
         s.render_fader(ui, |ui| {
-            ui.fill_path(&r.rounded(0.005), semi_black(0.4));
+            ui.glass_panel(r, 0.036, 0.0);
             let pad = 0.02;
             self.btns_scroll.size((r.w, r.h - pad));
             ui.dx(r.x);
@@ -326,13 +326,15 @@ impl Page for ResPackPage {
             self.btns_scroll.render(ui, |ui| {
                 let w = r.w - pad * 2.;
                 let mut h = 0.;
-                let r = Rect::new(pad, 0., r.w - pad * 2., 0.1);
+                let r = Rect::new(pad, 0., r.w - pad * 2., 0.098);
                 for (index, item) in self.items.iter_mut().enumerate() {
-                    item.btn.render_text(ui, r, t, &item.name, 0.7, index == self.index);
+                    item.btn.config.radius = r.h * 0.5;
+                    item.btn.render_text(ui, r, t, &item.name, 0.56, index == self.index);
                     ui.dy(r.h + pad);
                     h += r.h + pad;
                 }
-                self.import_btn.render_text(ui, r, t, "+", 0.8, false);
+                self.import_btn.config.radius = r.h * 0.5;
+                self.import_btn.render_text(ui, r, t, "+", 0.72, false);
                 ui.dy(r.h + pad);
                 h += r.h + pad;
                 (w, h)
@@ -340,7 +342,7 @@ impl Page for ResPackPage {
         });
 
         s.render_fader(ui, |ui| {
-            ui.fill_path(&cr.rounded(0.005), semi_black(0.4));
+            ui.glass_panel(cr, 0.036, 0.0);
             let item = &self.items[self.index];
             if let Some(pack) = &item.loaded {
                 let width = 0.16;
@@ -471,37 +473,44 @@ impl Page for ResPackPage {
                 let ct = cr.center();
                 ui.loading(ct.x, ct.y, t, WHITE, ());
             }
-            let s = 0.12;
-            let mut tr = Rect::new(cr.right() - 0.04 - s, cr.bottom() - 0.04 - s, s, s);
+            let s = 0.104;
+            let mut tr = Rect::new(cr.right() - 0.036 - s, cr.bottom() - 0.036 - s, s, s);
+            self.delete_btn.config.radius = s * 0.5;
+            let del_p = 1. - self.delete_btn.progress(t);
             self.delete_btn.render_shadow(ui, tr, t, |ui, path| {
-                ui.fill_path(&path, semi_black(0.2));
-                let r = tr.feather(-0.02);
-                ui.fill_rect(r, (*self.icons.delete, r, ScaleType::Fit));
+                ui.glass_tint_path(tr, &path, Color::from_hex_rgb(0xff453a), del_p);
+                let r = tr.feather(-0.024);
+                ui.fill_rect(r, (*self.icons.delete, r, ScaleType::Fit, WHITE));
             });
             if item.loaded.is_some() {
-                tr.x -= tr.w + 0.02;
+                tr.x -= tr.w + 0.022;
+                self.info_btn.config.radius = s * 0.5;
+                let info_p = 1. - self.info_btn.progress(t);
                 self.info_btn.render_shadow(ui, tr, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.2));
-                    let r = tr.feather(-0.02);
-                    ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit));
+                    ui.glass_card_path(tr, &path, info_p);
+                    let r = tr.feather(-0.024);
+                    ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit, WHITE));
                 });
             }
             if self.index != 0 {
-                let size = 0.06;
-                let font_size = 0.56;
-                let pad = 0.02;
+                let size = 0.052;
+                let font_size = 0.48;
+                let pad = 0.022;
                 let text_width = ui.text(tl!("export")).size(font_size).measure().w;
-                let mut r = Rect::new(cr.right() - pad, cr.y + pad, text_width + size + pad * 3., size + pad * 2.);
+                let mut r = Rect::new(cr.right() - 0.032, cr.y + 0.032, text_width + size + pad * 3., size + pad * 1.8);
                 r.x -= r.w;
+                self.export_btn.config.radius = r.h * 0.5;
+                let exp_p = 1. - self.export_btn.progress(t);
                 self.export_btn.render_shadow(ui, r, t, |ui, path| {
-                    ui.fill_path(&path, semi_black(0.2));
-                    let ir = Rect::new(r.x + pad, r.y + pad, size, size);
-                    ui.fill_rect(ir, (*self.icons.export, ir, ScaleType::Fit));
+                    ui.glass_card_path(r, &path, exp_p);
+                    let ir = Rect::new(r.x + pad, r.center().y - size * 0.5, size, size);
+                    ui.fill_rect(ir, (*self.icons.export, ir, ScaleType::Fit, WHITE));
                     ui.text(tl!("export"))
-                        .pos(ir.right() + pad, r.y + r.h / 2.)
+                        .pos(ir.right() + pad * 0.8, r.center().y)
                         .anchor(0., 0.5)
                         .no_baseline()
                         .size(font_size)
+                        .color(WHITE)
                         .draw();
                 });
             }

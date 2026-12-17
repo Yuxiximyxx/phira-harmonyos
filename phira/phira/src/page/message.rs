@@ -15,7 +15,7 @@ use anyhow::Result;
 use chrono::Local;
 use macroquad::prelude::*;
 use prpr::{
-    ext::{open_url, semi_black, semi_white, RectExt, SafeTexture},
+    ext::{open_url, semi_white, RectExt, SafeTexture},
     scene::show_error,
     task::Task,
     ui::{DRectButton, Scroll, Ui},
@@ -226,13 +226,13 @@ impl Page for MessagePage {
         cr.w -= d;
         let r = Rect::new(-0.92, cr.y, 0.47, cr.h);
         s.render_fader(ui, |ui| {
-            ui.fill_path(&r.rounded(0.005), semi_black(0.4));
+            ui.glass_panel(r, 0.036, 0.0);
             let ct = r.center();
-            let pad = 0.014;
+            let pad = 0.016;
             self.btns_scroll.size((r.w, r.h - pad));
             if let Some(msgs) = &mut self.msgs {
                 if msgs.is_empty() {
-                    ui.text(tl!("no-msg")).pos(ct.x, ct.y).anchor(0.5, 0.5).no_baseline().size(0.8).draw();
+                    ui.text(tl!("no-msg")).pos(ct.x, ct.y).anchor(0.5, 0.5).no_baseline().size(0.72).color(semi_white(0.72)).draw();
                 } else {
                     ui.scope(|ui| {
                         ui.dx(r.x);
@@ -240,9 +240,10 @@ impl Page for MessagePage {
                         self.btns_scroll.render(ui, |ui| {
                             let w = r.w - pad * 2.;
                             let mut h = 0.;
-                            let r = Rect::new(pad, 0., r.w - pad * 2., 0.09);
+                            let r = Rect::new(pad, 0., r.w - pad * 2., 0.094);
                             for (index, item) in msgs.iter_mut().enumerate() {
-                                item.1.render_text_left(ui, r, t, 1., &item.0.title, 0.5, Some(index) == self.index);
+                                item.1.config.radius = 0.024;
+                                item.1.render_text_left(ui, r, t, 1., &item.0.title, 0.48, Some(index) == self.index);
                                 ui.dy(r.h + pad);
                                 h += r.h + pad;
                             }
@@ -253,31 +254,32 @@ impl Page for MessagePage {
                 }
             }
             if self.load_task.is_some() {
-                ui.fill_path(&r.rounded(0.005), semi_white(0.3));
-                ui.loading(ct.x, ct.y, t, WHITE, ());
+                ui.fill_path(&r.rounded(0.036), Color::new(0.04, 0.06, 0.11, 0.45));
+                ui.loading(ct.x, ct.y, t, Color::new(0.45, 0.74, 1.0, 1.0), ());
             }
         });
         s.render_fader(ui, |ui| {
-            ui.fill_path(&cr.rounded(0.005), semi_black(0.4));
+            ui.glass_panel(cr, 0.036, 0.0);
 
             if let Some(msg) = self.index.and_then(|it| self.msgs.as_ref().map(|msgs| &msgs[it].0)) {
-                let pad = 0.03;
+                let pad = 0.034;
                 ui.scope(|ui| {
                     ui.dx(cr.right() - pad);
                     ui.dy(cr.bottom() - pad);
                     self.action_btns.resize_with(msg.actions.len(), DRectButton::new);
-                    let mut r = Rect::new(0., 0., 0.28, 0.1);
+                    let mut r = Rect::new(0., 0., 0.28, 0.092);
                     r.x -= r.w;
                     r.y -= r.h;
-                    for (btn, action) in self.action_btns.iter_mut().zip(&msg.actions) {
-                        btn.render_text(ui, r, t, &action.name, 0.5, false);
-                        ui.dy(-r.h - 0.01);
+                    for (i, (btn, action)) in self.action_btns.iter_mut().zip(&msg.actions).enumerate() {
+                        btn.config.radius = r.h * 0.5;
+                        btn.render_text(ui, r, t, &action.name, 0.48, i == 0);
+                        ui.dy(-r.h - 0.014);
                     }
                 });
 
-                ui.dx(cr.x + pad + 0.01);
+                ui.dx(cr.x + pad + 0.008);
                 ui.dy(cr.y + pad);
-                let mw = cr.w - pad * 2. - 0.01;
+                let mw = cr.w - pad * 2. - 0.008;
                 let mut h = 0.;
                 macro_rules! dy {
                     ($e:expr) => {{
@@ -286,17 +288,19 @@ impl Page for MessagePage {
                         h += e;
                     }};
                 }
-                dy!(ui.text(&msg.title).size(0.9).multiline().max_width(mw).draw().h + 0.017);
-                let th = ui.text(
-                    tl!("subtitle", "author" => msg.author.as_str(), "time" => msg.time.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string()),
-                )
-                .pos(0.01, 0.)
-                .size(0.4)
-                .color(semi_white( 0.7))
-                .draw().h;
-                dy!(th + 0.016);
-                ui.fill_rect(Rect::new(0., 0., mw, 0.006), semi_white(0.8));
-                dy!(0.015);
+                dy!(ui.text(&msg.title).size(0.86).multiline().max_width(mw).draw().h + 0.016);
+                let th = ui
+                    .text(
+                        tl!("subtitle", "author" => msg.author.as_str(), "time" => msg.time.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string()),
+                    )
+                    .pos(0.004, 0.)
+                    .size(0.39)
+                    .color(Color::new(0.76, 0.87, 1.0, 0.78))
+                    .draw()
+                    .h;
+                dy!(th + 0.018);
+                ui.fill_rect(Rect::new(0., 0., mw, 0.0022), semi_white(0.16));
+                dy!(0.018);
                 self.scroll.size((mw, cr.h - h - pad));
                 self.scroll.render(ui, |ui| {
                     let r = ui.text(&msg.content).size(0.46).multiline().max_width(mw).draw();

@@ -14,10 +14,10 @@ use inputbox::{InputBox, InputMode};
 use macroquad::prelude::*;
 use once_cell::sync::Lazy;
 #[cfg(feature = "hykb")]
-use prpr::ext::ScaleType;
+use prpr::ext::{semi_black, ScaleType};
 use prpr::{
     core::BOLD_FONT,
-    ext::{open_url, semi_black, semi_white, RectExt},
+    ext::{open_url, semi_white, RectExt},
     scene::{request_input, return_input, show_error, show_message, take_input},
     task::Task,
     ui::{button_hit, DRectButton, Dialog, RectButton, Ui},
@@ -167,7 +167,7 @@ enum NextAction {
 }
 
 impl Login {
-    const TIME: f32 = 0.7;
+    const TIME: f32 = 0.42;
 
     pub fn new(icons: Arc<Icons>) -> Self {
         #[cfg(not(feature = "hykb"))]
@@ -176,14 +176,14 @@ impl Login {
             #[cfg(feature = "hykb")]
             icons,
 
-            fader: Fader::new().with_distance(-0.4).with_time(0.5),
+            fader: Fader::new().with_distance(-0.14).with_time(0.32),
             show: false,
 
             #[cfg(feature = "hykb")]
             forced: false,
 
             #[cfg(feature = "hykb")]
-            picker_fader: Fader::new().with_distance(-0.4).with_time(0.5),
+            picker_fader: Fader::new().with_distance(-0.14).with_time(0.32),
             #[cfg(feature = "hykb")]
             picker_show: false,
             #[cfg(feature = "hykb")]
@@ -809,13 +809,13 @@ impl Login {
         self.fader.reset();
         if self.show || self.fader.transiting() {
             let p = if self.show { 1. } else { -self.fader.progress(t) };
-            ui.fill_rect(ui.screen_rect(), semi_black(p * 0.7));
+            ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, p * 0.65));
             self.fader.for_sub(|f| {
                 f.render(ui, t, |ui| {
                     let mut wr = Ui::dialog_rect();
                     wr.y -= 0.03;
                     wr.h += 0.06;
-                    ui.fill_path(&wr.rounded(0.01), ui.background());
+                    ui.glass_modal(wr, 0.044);
                     ui.scissor(wr, |ui| {
                         let p = (if self.start_time.is_nan() {
                             if self.in_reg {
@@ -825,7 +825,7 @@ impl Login {
                             }
                         } else {
                             let p = ((t - self.start_time) / Self::TIME).clamp(0., 1.);
-                            let p = 1. - (1. - p).powi(3);
+                            let p = 1. - (1. - p).powi(4);
                             let res = if self.in_reg { -p } else { p - 1. };
                             if p >= 1. {
                                 self.in_reg = !self.in_reg;
@@ -835,53 +835,62 @@ impl Login {
                         }) * wr.h;
                         ui.dy(p);
 
-                        let r = ui.text(tl!("register")).pos(wr.x + 0.045, wr.y + 0.037).size(1.1).draw_using(&BOLD_FONT);
-                        let pad = 0.035;
-                        let mut r = Rect::new(wr.x + pad, r.bottom() + 0.05, wr.w - pad * 2., 0.1);
-                        self.input_reg_email.render_input(ui, r, t, &self.t_reg_email, tl!("email"), 0.62);
-                        r.y += r.h + 0.02;
-                        self.input_reg_name.render_input(ui, r, t, &self.t_reg_name, tl!("username"), 0.62);
-                        r.y += r.h + 0.02;
+                        let r = ui.text(tl!("register")).pos(wr.x + 0.045, wr.y + 0.037).size(1.05).draw_using(&BOLD_FONT);
+                        let pad = 0.038;
+                        let mut r = Rect::new(wr.x + pad, r.bottom() + 0.046, wr.w - pad * 2., 0.098);
+                        self.input_reg_email.config.radius = 0.026;
+                        self.input_reg_name.config.radius = 0.026;
+                        self.input_reg_pwd.config.radius = 0.026;
+                        self.input_reg_email.render_input(ui, r, t, &self.t_reg_email, tl!("email"), 0.56);
+                        r.y += r.h + 0.022;
+                        self.input_reg_name.render_input(ui, r, t, &self.t_reg_name, tl!("username"), 0.56);
+                        r.y += r.h + 0.022;
                         self.input_reg_pwd
-                            .render_input(ui, r, t, "*".repeat(self.t_reg_pwd.len()), tl!("password"), 0.62);
-                        let h = 0.09;
-                        let pad = 0.05;
-                        let mut r = Rect::new(wr.x + pad, wr.bottom() - h - 0.04, (wr.w - pad) / 2. - pad, h);
-                        self.btn_to_login.render_text(ui, r, t, tl!("back-login"), 0.66, false);
+                            .render_input(ui, r, t, "*".repeat(self.t_reg_pwd.len()), tl!("password"), 0.56);
+                        let h = 0.092;
+                        let pad = 0.044;
+                        let mut r = Rect::new(wr.x + pad, wr.bottom() - h - 0.036, (wr.w - pad * 3.) / 2., h);
+                        self.btn_to_login.config.radius = h * 0.5;
+                        self.btn_reg.config.radius = h * 0.5;
+                        self.btn_to_login.render_text(ui, r, t, tl!("back-login"), 0.54, false);
                         r.x += r.w + pad;
-                        self.btn_reg.render_text(ui, r, t, tl!("register"), 0.66, false);
+                        self.btn_reg.render_text(ui, r, t, tl!("register"), 0.54, true);
 
                         ui.dy(wr.h);
-                        let r = ui.text(tl!("login")).pos(wr.x + 0.045, wr.y + 0.037).size(1.1).draw_using(&BOLD_FONT);
+                        let r = ui.text(tl!("login")).pos(wr.x + 0.045, wr.y + 0.037).size(1.05).draw_using(&BOLD_FONT);
                         let r = ui
                             .text(tl!("login-sub"))
-                            .pos(r.x + 0.006, r.bottom() + 0.032)
+                            .pos(r.x + 0.004, r.bottom() + 0.028)
                             .size(0.4)
-                            .color(semi_white(0.6))
-                            .max_width(wr.w - 0.05)
+                            .color(semi_white(0.68))
+                            .max_width(wr.w - 0.08)
                             .multiline()
                             .draw();
-                        let pad = 0.037;
-                        let mut r = Rect::new(wr.x + pad, r.bottom() + 0.06, wr.w - pad * 2., 0.1);
-                        self.input_email.render_input(ui, r, t, &self.t_email, tl!("email"), 0.62);
-                        r.y += r.h + 0.04;
-                        self.input_pwd.render_input(ui, r, t, "*".repeat(self.t_pwd.len()), tl!("password"), 0.62);
+                        let pad = 0.038;
+                        let mut r = Rect::new(wr.x + pad, r.bottom() + 0.052, wr.w - pad * 2., 0.098);
+                        self.input_email.config.radius = 0.026;
+                        self.input_pwd.config.radius = 0.026;
+                        self.input_email.render_input(ui, r, t, &self.t_email, tl!("email"), 0.56);
+                        r.y += r.h + 0.036;
+                        self.input_pwd.render_input(ui, r, t, "*".repeat(self.t_pwd.len()), tl!("password"), 0.56);
 
                         let r = ui
                             .text(tl!("forget-password"))
-                            .pos(r.right() - 0.02, r.y + r.h + 0.02)
+                            .pos(r.right() - 0.014, r.y + r.h + 0.022)
                             .anchor(1., 0.)
                             .size(0.4)
-                            .color(semi_white(0.6))
+                            .color(Color::new(0.55, 0.80, 1.0, 0.86))
                             .draw();
                         self.btn_forget_pwd.set(ui, r.feather(0.02));
 
-                        let h = 0.09;
-                        let pad = 0.05;
-                        let mut r = Rect::new(wr.x + pad, wr.bottom() - h - 0.04, (wr.w - pad) / 2. - pad, h);
-                        self.btn_to_reg.render_text(ui, r, t, tl!("register"), 0.66, false);
+                        let h = 0.092;
+                        let pad = 0.044;
+                        let mut r = Rect::new(wr.x + pad, wr.bottom() - h - 0.036, (wr.w - pad * 3.) / 2., h);
+                        self.btn_to_reg.config.radius = h * 0.5;
+                        self.btn_login.config.radius = h * 0.5;
+                        self.btn_to_reg.render_text(ui, r, t, tl!("register"), 0.54, false);
                         r.x += r.w + pad;
-                        self.btn_login.render_text(ui, r, t, tl!("login"), 0.66, false);
+                        self.btn_login.render_text(ui, r, t, tl!("login"), 0.54, true);
                     });
                 });
             });

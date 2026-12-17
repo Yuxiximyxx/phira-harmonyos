@@ -5,30 +5,34 @@ use prpr::ui::{RectButton, Ui};
 pub struct ThreeD {
     center: Anim<Vec2>,
     inner: RectButton,
+    was_touching: bool,
     pub anchor: Vec2,
     pub angle: f32,
 }
 
 impl ThreeD {
-    const DURATION: f32 = 0.2;
+    const DURATION: f32 = 0.24;
 
     pub fn new() -> Self {
         Self {
             center: Anim::new(Vec2::default()),
             inner: RectButton::new(),
+            was_touching: false,
             anchor: Vec2::default(),
             angle: 0.08,
         }
     }
 
     pub fn sync(&mut self) {
-        self.center.start(self.anchor, self.anchor, 0., Self::DURATION);
+        self.center.set(self.anchor);
+        self.was_touching = false;
     }
 
     pub fn touch(&mut self, touch: &Touch, t: f32) {
         self.inner.touch(touch);
         if self.inner.touching() {
-            self.center.goto(touch.position, t, Self::DURATION);
+            self.was_touching = true;
+            self.center.goto(touch.position, t, 0.14);
         }
     }
 
@@ -54,7 +58,8 @@ impl ThreeD {
     pub fn now(&mut self, ui: &mut Ui, rect: Rect, t: f32) -> Mat4 {
         self.inner.set(ui, rect);
 
-        if !self.inner.touching() {
+        if !self.inner.touching() && self.was_touching {
+            self.was_touching = false;
             self.center.goto(self.anchor, t, Self::DURATION);
         }
 

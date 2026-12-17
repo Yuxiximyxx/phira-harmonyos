@@ -139,7 +139,7 @@ fn fade_in_time() -> Option<f32> {
     if get_data().prefer_reduced_motion {
         None
     } else {
-        Some(0.3)
+        Some(0.24)
     }
 }
 
@@ -147,7 +147,7 @@ fn edit_transit() -> Option<f32> {
     if get_data().prefer_reduced_motion {
         None
     } else {
-        Some(0.32)
+        Some(0.26)
     }
 }
 
@@ -219,16 +219,28 @@ impl Downloading {
     }
 
     pub fn render(&mut self, ui: &mut Ui, t: f32) {
-        ui.fill_rect(ui.screen_rect(), semi_black(0.6));
-        ui.loading(0., -0.06, t, WHITE, (*self.prog.lock().unwrap(), &mut self.loading_last));
+        ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, 0.62));
+        let hud = Rect::new(-0.32, -0.22, 0.64, 0.44);
+        ui.glass_modal(hud, 0.044);
+        ui.loading(
+            0.,
+            -0.075,
+            t,
+            Color::new(0.45, 0.74, 1.0, 1.0),
+            (*self.prog.lock().unwrap(), &mut self.loading_last),
+        );
         ui.text(self.status.lock().unwrap().clone())
-            .pos(0., 0.02)
+            .pos(0., 0.01)
             .anchor(0.5, 0.)
-            .size(0.6)
+            .max_width(hud.w - 0.08)
+            .size(0.54)
+            .color(WHITE)
             .draw();
-        let size = 0.7;
-        let r = ui.text(tl!("dl-cancel")).pos(0., 0.12).anchor(0.5, 0.).size(size).measure().feather(0.02);
-        self.cancel_download_btn.render_text(ui, r, t, tl!("dl-cancel"), 0.6, true);
+        let bh = 0.084;
+        let bw = 0.28;
+        let r = Rect::new(-bw * 0.5, hud.bottom() - bh - 0.036, bw, bh);
+        self.cancel_download_btn.config.radius = bh * 0.5;
+        self.cancel_download_btn.render_text(ui, r, t, tl!("dl-cancel"), 0.50, false);
     }
 
     pub fn check(&mut self) -> Result<Option<Option<LocalTuple>>> {
@@ -2690,107 +2702,171 @@ impl Scene for SongScene {
         let t = tm.now() as f32;
         // Clear stale UI from the pixels behind transparent illustrations.
         clear_background(BLACK);
-        ui.fill_rect(ui.screen_rect(), (*self.illu.texture.1, ui.screen_rect()));
-        ui.fill_rect(ui.screen_rect(), semi_black(0.55));
+        let sr = ui.screen_rect();
+        ui.fill_rect(sr, (*self.illu.texture.1, sr));
+        // Atmospheric HarmonyOS spatial scrim: keeps illustration vivid in center
+        // while ensuring razor-sharp legibility at top header & bottom HUD.
+        ui.fill_rect(
+            sr,
+            (
+                Color::new(0.03, 0.05, 0.09, 0.76),
+                (0., sr.y),
+                Color::new(0.03, 0.05, 0.09, 0.34),
+                (0., sr.y + sr.h * 0.42),
+            ),
+        );
+        ui.fill_rect(
+            Rect::new(sr.x, sr.y + sr.h * 0.42, sr.w, sr.h * 0.58),
+            (
+                Color::new(0.03, 0.05, 0.09, 0.34),
+                (0., sr.y + sr.h * 0.42),
+                Color::new(0.02, 0.04, 0.08, 0.86),
+                (0., sr.bottom()),
+            ),
+        );
 
         let r = ui.back_rect();
         self.back_btn.set(ui, r);
-        ui.fill_rect(r, (*self.icons.back, r, ScaleType::Fit));
+        let back_glow = if self.back_btn.touching() { 0.85 } else { 0.0 };
+        ui.glass_panel(r, r.h * 0.5, back_glow);
+        let back_ir = r.feather(-0.021);
+        ui.fill_rect(back_ir, (*self.icons.back, back_ir, ScaleType::Fit));
 
-        let alpha = fade_in_time().map_or(1., |tt| ((t - self.fade_start) / tt).clamp(-1., 0.) + 1.);
+        let alpha = fade_in_time().map_or(1., |tt| {
+            let p = ((t - self.fade_start) / tt).clamp(-1., 0.) + 1.;
+            1. - (1. - p).powi(3)
+        });
         ui.alpha::<Result<()>>(alpha, |ui| {
-            let r = ui
+            let title_r = ui
                 .text(&self.info.name)
-                .max_width(0.57 - r.right())
-                .size(1.2)
-                .pos(r.right() + 0.02, r.y)
-                .draw();
+                .max_width(0.46 - r.right())
+                .size(1.08)
+                .pos(r.right() + 0.030, r.y - 0.004)
+                .draw_using(&BOLD_FONT);
             ui.text(&self.info.composer)
-                .size(0.5)
-                .pos(r.x + 0.02, r.bottom() + 0.03)
-                .color(semi_white(0.8))
+                .size(0.48)
+                .max_width(0.46 - r.right())
+                .pos(title_r.x + 0.004, title_r.bottom() + 0.022)
+                .color(Color::new(0.84, 0.90, 0.98, 0.84))
                 .draw();
 
-            // bottom bar
-            let s = 0.25;
-            let r = Rect::new(-0.94, ui.top - s - 0.06, s, s);
+            // Bottom-left HarmonyOS frosted glass Score & Rank card
+            let card_h = 0.255;
+            let card_w = if self.info.id.is_some() { 0.86 } else { 0.78 };
+            let card = Rect::new(-0.94, ui.top - card_h - 0.055, card_w, card_h);
+            ui.glass_panel(card, 0.040, 0.05);
+
+            let badge_s = 0.195;
+            let badge_r = Rect::new(card.x + 0.032, card.center().y - badge_s * 0.5, badge_s, badge_s);
             let icon = self.record.as_ref().map_or(0, |it| icon_index(it.score as _, it.full_combo));
-            ui.fill_rect(r, (*self.rank_icons[icon], r, ScaleType::Fit));
+            ui.fill_rect(badge_r, (*self.rank_icons[icon], badge_r, ScaleType::Fit));
+
             let score = self.record.as_ref().map(|it| it.score).unwrap_or_default();
             let accuracy = self.record.as_ref().map(|it| it.accuracy).unwrap_or_default();
-            let r = ui
+            let tx_x = badge_r.right() + 0.028;
+            let score_r = ui
                 .text(format!("{score:07}"))
-                .pos(r.right() + 0.01, r.center().y)
+                .pos(tx_x, card.center().y + 0.012)
                 .anchor(0., 1.)
-                .size(1.2)
-                .draw();
+                .size(1.10)
+                .color(WHITE)
+                .draw_using(&BOLD_FONT);
             ui.text(format!("{:.2}%", accuracy * 100.))
-                .pos(r.x, r.bottom() + 0.01)
+                .pos(tx_x + 0.004, score_r.bottom() + 0.014)
                 .anchor(0., 0.)
-                .size(0.7)
-                .color(semi_white(0.7))
+                .size(0.62)
+                .color(Color::new(0.76, 0.89, 1.0, 0.88))
                 .draw();
 
             if self.info.id.is_some() {
-                let h = 0.09;
-                let mut r = Rect::new(r.x, r.y - h, h, h);
-                ui.fill_rect(r, (*self.icons.ldb, r, ScaleType::Fit));
+                let pill_h = 0.072;
+                let pill_w = 0.21;
+                let pill = Rect::new(card.right() - pill_w - 0.028, card.y + 0.026, pill_w, pill_h);
+                let ldb_glow = if self.ldb_btn.touching() { 0.85 } else { 0.15 };
+                ui.glass_panel(pill, pill_h * 0.5, ldb_glow);
+                let ic_s = 0.046;
+                let ic_r = Rect::new(pill.x + 0.018, pill.center().y - ic_s * 0.5, ic_s, ic_s);
+                ui.fill_rect(ic_r, (*self.icons.ldb, ic_r, ScaleType::Fit));
                 if let Some((rank, _)) = &self.ldb {
                     ui.text(if let Some(rank) = rank {
                         format!("#{rank}")
                     } else {
                         tl!("ldb-no-rank").into_owned()
                     })
-                    .pos(r.right() + 0.01, r.center().y)
+                    .pos(ic_r.right() + 0.012, pill.center().y)
                     .anchor(0., 0.5)
+                    .max_width(pill.right() - ic_r.right() - 0.024)
                     .no_baseline()
-                    .size(0.7)
+                    .size(0.46)
+                    .color(WHITE)
                     .draw();
                 } else {
                     ui.loading(
-                        r.right() + 0.04,
-                        r.center().y,
+                        ic_r.right() + 0.04,
+                        pill.center().y,
                         t,
-                        WHITE,
+                        Color::new(0.50, 0.78, 1.0, 1.0),
                         LoadingParams {
-                            radius: 0.027,
-                            width: 0.007,
+                            radius: 0.020,
+                            width: 0.006,
                             ..Default::default()
                         },
                     );
                 }
-                r.w += 0.13;
-                self.ldb_btn.set(ui, r);
+                self.ldb_btn.set(ui, pill);
             }
 
-            // play button
-            let w = 0.26;
-            let pad = 0.08;
+            // Bottom-right HarmonyOS 7 Brand Blue luminous Play / Download Hero button
+            let w = 0.255;
+            let pad = 0.055;
             let r = Rect::new(1. - pad - w, ui.top - pad - w, w, w);
+            self.play_btn.config.radius = 0.056;
+            let play_press = 1. - self.play_btn.progress(t);
+            let breath = if get_data().prefer_reduced_motion {
+                0.
+            } else {
+                ((t * 2.2).sin() * 0.5 + 0.5) * 0.14
+            };
             self.play_btn.render_shadow(ui, r, t, |ui, path| {
-                ui.fill_path(&path, semi_white(0.3));
-                let r = r.feather(-0.04);
+                ui.accent_capsule_path(r, &path, (play_press * 0.8 + breath).min(1.));
+                ui.fill_path(
+                    &path,
+                    (
+                        Color::new(0.84, 0.94, 1.0, 0.14 + play_press * 0.10),
+                        (r.x, r.y),
+                        Color::new(0.84, 0.94, 1.0, 0.0),
+                        (r.x, r.y + r.h * 0.45),
+                    ),
+                );
+                let ir = r.feather(-0.052);
                 ui.fill_rect(
-                    r,
+                    ir,
                     (
                         if self.local_path.is_some() {
                             *self.icons.play
                         } else {
                             *self.icons.download
                         },
-                        r,
+                        ir,
                         ScaleType::Fit,
+                        WHITE,
                     ),
                 );
             });
 
+            // Top-right floating frosted glass circular action buttons
             ui.scope(|ui| {
-                ui.dx(1. - 0.03);
-                ui.dy(-ui.top + 0.03);
-                let s = 0.08;
+                ui.dx(1. - 0.040);
+                ui.dy(-ui.top + 0.036);
+                let s = 0.088;
+                let step = s + 0.022;
                 let r = Rect::new(-s, 0., s, s);
-                let cc = semi_white(0.4);
-                ui.fill_rect(r, (*self.icons.menu, r, ScaleType::Fit, if self.menu_options.is_empty() { cc } else { WHITE }));
+                let cc = semi_white(0.35);
+
+                let menu_glow = if self.menu_btn.touching() { 0.85 } else { 0.0 };
+                ui.glass_panel(r, s * 0.5, menu_glow);
+                let ir = r.feather(-0.021);
+                ui.fill_rect(ir, (*self.icons.menu, ir, ScaleType::Fit, if self.menu_options.is_empty() { cc } else { WHITE }));
                 self.menu_btn.set(ui, r);
                 if self.need_show_menu {
                     self.need_show_menu = false;
@@ -2800,14 +2876,15 @@ impl Scene for SongScene {
                     let h = self.menu_options.len().min(5) as f32 * 0.1;
                     self.menu.show(ui, t, Rect::new(r.x - d, r.bottom() + 0.02, r.w + d, h));
                 }
-                ui.dx(-r.w - 0.03);
-                ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit));
+                ui.dx(-step);
+
+                let info_glow = if self.info_btn.touching() { 0.85 } else { 0.0 };
+                ui.glass_panel(r, s * 0.5, info_glow);
+                ui.fill_rect(ir, (*self.icons.info, ir, ScaleType::Fit));
                 self.info_btn.set(ui, r);
-                ui.dx(-r.w - 0.03);
+                ui.dx(-step);
 
                 if self.local_path.as_ref().is_none_or(|it| !it.starts_with(':')) {
-                    // 收藏按钮 || Favorites button
-                    // TODO cache
                     let is_fav = if let Some(fav) = self.is_fav {
                         fav
                     } else {
@@ -2816,8 +2893,16 @@ impl Scene for SongScene {
                         self.is_fav = Some(fav);
                         fav
                     };
+                    let fav_glow = if self.fav_btn.touching() { 0.85 } else { 0.0 };
+                    let fav_path = r.rounded(s * 0.5);
+                    if is_fav {
+                        ui.glass_tint_path(r, &fav_path, Color::from_hex_rgb(0xffc107), fav_glow + 0.2);
+                    } else {
+                        ui.glass_card_path(r, &fav_path, fav_glow);
+                    }
                     let fav_icon = if is_fav { &self.icons.star } else { &self.icons.star_outline };
-                    ui.fill_rect(r, (**fav_icon, r, ScaleType::Fit));
+                    let fav_color = if is_fav { Color::from_hex_rgb(0xffca28) } else { WHITE };
+                    ui.fill_rect(ir, (**fav_icon, ir, ScaleType::Fit, fav_color));
                     self.fav_btn.set(ui, r);
                     if self.need_show_fav_menu {
                         self.need_show_fav_menu = false;
@@ -2827,13 +2912,37 @@ impl Scene for SongScene {
                         let h = self.fav_menu_options.len().min(5) as f32 * 0.1;
                         self.fav_menu.show(ui, t, Rect::new(r.x - d, r.bottom() + 0.02, r.w + d, h));
                     }
-                    ui.dx(-r.w - 0.03);
+                    ui.dx(-step);
 
-                    ui.fill_rect(r, (*self.icons.edit, r, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
+                    let edit_glow = if self.edit_btn.touching() && self.local_path.is_some() { 0.85 } else { 0.0 };
+                    ui.glass_panel(r, s * 0.5, edit_glow);
+                    ui.fill_rect(ir, (*self.icons.edit, ir, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
                     self.edit_btn.set(ui, r);
-                    ui.dx(-r.w - 0.03);
+                    ui.dx(-step);
                 }
-                ui.fill_rect(r, (*self.icons.r#mod, r, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
+                let mod_glow = if self.mod_btn.touching() && self.local_path.is_some() { 0.85 } else { 0.0 };
+                let has_mods = !self.mods.is_empty();
+                let mod_path = r.rounded(s * 0.5);
+                if has_mods {
+                    ui.glass_tint_path(r, &mod_path, ui.accent(), mod_glow + 0.25);
+                } else {
+                    ui.glass_card_path(r, &mod_path, mod_glow);
+                }
+                ui.fill_rect(
+                    ir,
+                    (
+                        *self.icons.r#mod,
+                        ir,
+                        ScaleType::Fit,
+                        if has_mods {
+                            Color::new(0.55, 0.82, 1.0, 1.0)
+                        } else if self.local_path.is_some() {
+                            WHITE
+                        } else {
+                            cc
+                        },
+                    ),
+                );
                 self.mod_btn.set(ui, r);
             });
 
@@ -2843,17 +2952,36 @@ impl Scene for SongScene {
 
             let rt = tm.real_time() as f32;
             if self.side_enter_time.is_finite() {
-                let p = edit_transit().map_or(1., |t| ((rt - self.side_enter_time.abs()) / t).min(1.));
-                let p = 1. - (1. - p).powi(3);
+                let p = edit_transit().map_or(1., |t| ((rt - self.side_enter_time.abs()) / t).clamp(0., 1.));
+                let p = 1. - (1. - p).powi(4);
                 let p = if self.side_enter_time < 0. { 1. - p } else { p };
-                ui.fill_rect(ui.screen_rect(), semi_black(p * 0.6));
+                ui.fill_rect(ui.screen_rect(), Color::new(0.02, 0.03, 0.06, p * 0.62));
                 let w = self.side_content.width();
                 let lf = f32::tween(&1.04, &(1. - w), p);
                 ui.scope(|ui| {
                     ui.dx(lf);
                     ui.dy(-ui.top);
-                    let r = Rect::new(-0.2, 0., 0.2 + w, ui.top * 2.);
-                    ui.fill_rect(r, (Color::default(), (r.x, r.y), Color::new(0., 0., 0., p * 0.7), (r.right(), r.y)));
+                    let drawer_r = Rect::new(0., 0.024, w + 0.06, ui.top * 2. - 0.048);
+                    let drawer_path = drawer_r.rounded(0.040);
+                    ui.fill_path(
+                        &drawer_path,
+                        (
+                            Color::new(0.11, 0.14, 0.21, 0.94 * p),
+                            (drawer_r.x, drawer_r.y),
+                            Color::new(0.07, 0.09, 0.14, 0.96 * p),
+                            (drawer_r.x, drawer_r.bottom()),
+                        ),
+                    );
+                    ui.stroke_path(
+                        &drawer_path,
+                        0.0028,
+                        (
+                            Color::new(0.82, 0.91, 1.0, 0.34 * p),
+                            (drawer_r.x, drawer_r.y),
+                            Color::new(0.55, 0.70, 0.92, 0.12 * p),
+                            (drawer_r.x, drawer_r.bottom()),
+                        ),
+                    );
 
                     match self.side_content {
                         SideContent::Edit => self.side_chart_info(ui, rt),

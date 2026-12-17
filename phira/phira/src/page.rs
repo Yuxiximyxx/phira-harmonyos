@@ -40,7 +40,7 @@ use image::DynamicImage;
 use macroquad::prelude::*;
 use prpr::{
     core::{Resource, BOLD_FONT},
-    ext::{semi_black, semi_white, SafeTexture, ScaleType, BLACK_TEXTURE},
+    ext::{semi_white, SafeTexture, ScaleType, BLACK_TEXTURE},
     fs,
     scene::{NextScene, Scene},
     task::Task,
@@ -245,13 +245,13 @@ pub struct Fader {
 }
 
 impl Fader {
-    const DELTA: f32 = 0.04;
+    const DELTA: f32 = 0.024;
 
     pub fn new() -> Self {
         Self {
-            distance: 0.2,
+            distance: 0.11,
             start_time: f32::NAN,
-            time: 0.7,
+            time: 0.42,
             index: 0,
             back: false,
             sub: false,
@@ -304,7 +304,7 @@ impl Fader {
             } else {
                 ((t - self.start_time) / self.time * scale).clamp(0., 1.)
             };
-            let p = (1. - p).powi(3);
+            let p = (1. - p).powi(4);
             let p = if self.back { p } else { 1. - p };
             if self.sub {
                 1. - p
@@ -407,7 +407,7 @@ pub struct SFader {
 }
 
 impl SFader {
-    const TIME: f32 = 0.35;
+    const TIME: f32 = 0.28;
 
     pub fn new() -> Self {
         Self {
@@ -441,12 +441,14 @@ impl SFader {
         let p = if get_data().prefer_reduced_motion {
             1.
         } else {
-            ((t - self.time) / Self::TIME).min(1.)
+            ((t - self.time) / Self::TIME).clamp(0., 1.)
         };
+        let eased = p * p * (3. - 2. * p);
         if p >= 1. && self.next_scene.is_none() {
             self.time = f32::NAN;
         } else {
-            ui.fill_rect(ui.screen_rect(), semi_black(if self.next_scene.is_some() { p } else { 1. - p }));
+            let a = if self.next_scene.is_some() { eased } else { 1. - eased };
+            ui.fill_rect(ui.screen_rect(), Color::new(0.03, 0.04, 0.07, a));
         }
     }
 

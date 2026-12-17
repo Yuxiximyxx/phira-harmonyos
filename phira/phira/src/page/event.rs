@@ -16,7 +16,7 @@ use prpr::{
 };
 use std::{borrow::Cow, sync::Arc};
 
-const TRANSIT_TIME: f32 = 0.5;
+const TRANSIT_TIME: f32 = 0.36;
 const ILLU_FEATHER: f32 = 0.4;
 
 struct Item {
@@ -175,15 +175,36 @@ impl Page for EventPage {
                             item.illu.notify();
                             let ca = item.illu.alpha(t);
                             let r = ui.screen_rect().nonuniform_feather(-0.24, -0.144);
+                            item.btn.config.radius = 0.036;
+                            let press = 1. - item.btn.progress(t);
                             item.btn.render_shadow(ui, r, t, |ui, path| {
                                 ui.alpha(ca, |ui| {
                                     ui.fill_path(&path, item.illu.shading(r.feather(ILLU_FEATHER), t));
-                                    ui.fill_path(&path, semi_black(0.4 * if item.illu.task.is_some() { 1. } else { ca }));
+                                    ui.fill_path(
+                                        &path,
+                                        (
+                                            Color::new(0.04, 0.06, 0.11, 0.16 * ca),
+                                            (r.x, r.y),
+                                            Color::new(0.03, 0.05, 0.09, 0.80 * ca),
+                                            (r.x, r.bottom()),
+                                        ),
+                                    );
                                 });
+                                ui.stroke_path(
+                                    &path,
+                                    0.0026,
+                                    (
+                                        Color::new(0.84, 0.92, 1.0, 0.32 + press * 0.28),
+                                        (r.x, r.y),
+                                        Color::new(0.60, 0.72, 0.92, 0.10 + press * 0.16),
+                                        (r.x, r.bottom()),
+                                    ),
+                                );
                                 ui.text(&item.event.name)
                                     .pos(r.x + Self::LB_PAD, r.bottom() - Self::LB_PAD)
                                     .anchor(0., 1.)
-                                    .size(1.3)
+                                    .size(1.24)
+                                    .color(WHITE)
                                     .draw();
                             });
                             if index == self.index {
@@ -199,20 +220,29 @@ impl Page for EventPage {
 
         if let Some(events) = &self.events {
             s.render_fader(ui, |ui| {
-                let d = ui.top - 0.057;
-                let s = 0.04;
-                let r = Rect::new(-d, 0., 0., 0.).feather(s);
-                self.btn_up.set(ui, Rect::new(0., -d, 0., 0.).feather(s));
-                self.btn_down.set(ui, Rect::new(0., d, 0., 0.).feather(s));
+                let d = ui.top - 0.062;
+                let s = 0.042;
+                let up_r = Rect::new(0., -d, 0., 0.).feather(s);
+                let dn_r = Rect::new(0., d, 0., 0.).feather(s);
+                self.btn_up.set(ui, up_r);
+                self.btn_down.set(ui, dn_r);
                 self.index = (self.scroll.y_scroller.offset / (ui.top * 2.)).round() as usize;
+
+                if self.index > 0 {
+                    ui.glass_panel(up_r, s, if self.btn_up.touching() { 0.85 } else { 0.0 });
+                }
+                if self.index + 1 < events.len() {
+                    ui.glass_panel(dn_r, s, if self.btn_down.touching() { 0.85 } else { 0.0 });
+                }
+                let r = Rect::new(-d, 0., 0., 0.).feather(s * 0.56);
                 ui.with(Rotation2::new(std::f32::consts::FRAC_PI_2).into(), |ui| {
-                    ui.fill_rect(r, (*self.icons.back, r, ScaleType::CropCenter, semi_white(if self.index == 0 { 0.3 } else { 1. })));
+                    ui.fill_rect(r, (*self.icons.back, r, ScaleType::CropCenter, semi_white(if self.index == 0 { 0.25 } else { 1. })));
                 });
                 ui.with(Rotation2::new(-std::f32::consts::FRAC_PI_2).into(), |ui| {
-                    ui.fill_rect(r, (*self.icons.back, r, ScaleType::CropCenter, semi_white(if self.index + 1 >= events.len() { 0.3 } else { 1. })));
+                    ui.fill_rect(r, (*self.icons.back, r, ScaleType::CropCenter, semi_white(if self.index + 1 >= events.len() { 0.25 } else { 1. })));
                 });
                 if events.is_empty() {
-                    ui.text(ttl!("list-empty")).anchor(0.5, 0.5).no_baseline().size(1.4).draw();
+                    ui.text(ttl!("list-empty")).anchor(0.5, 0.5).no_baseline().size(1.2).color(semi_white(0.75)).draw();
                 }
             });
         }
@@ -243,13 +273,13 @@ impl Page for EventPage {
                 }
             };
             let r = Rect::tween(&self.tr_from, &ui.screen_rect(), p);
-            let path = r.rounded(0.02 * (1. - p));
+            let path = r.rounded(0.036 * (1. - p));
             ui.fill_path(&path, item.illu.shading(r.feather((1. - p) * ILLU_FEATHER), t));
             ui.fill_path(&path, semi_black(0.4));
             ui.text(&item.event.name)
                 .pos(r.x + Self::LB_PAD, r.bottom() - Self::LB_PAD)
                 .anchor(0., 1.)
-                .size(1.3 + p * 0.2)
+                .size(1.24 + p * 0.24)
                 .draw();
         }
         Ok(())

@@ -34,7 +34,7 @@ impl Popup {
             left: 0.024,
             size: 0.6,
             height: 0.1,
-            fader: Fader::new().with_time(0.4).with_distance(0.04),
+            fader: Fader::new().with_time(0.24).with_distance(0.024),
             changed: false,
             auto_dismiss: true,
             pending_dismiss: false,
@@ -147,6 +147,10 @@ impl Popup {
                                 let hp = hr.rounded(hr.h * 0.5);
                                 let ac = ui.accent();
                                 ui.fill_path(&hp, Color::new(ac.r, ac.g, ac.b, 0.88 * alpha));
+                            } else if btn.touching() {
+                                let hr = r.nonuniform_feather(-0.012, -0.008);
+                                let hp = hr.rounded(hr.h * 0.5);
+                                ui.fill_path(&hp, semi_white(0.12 * alpha));
                             }
                             ui.text(opt.as_str())
                                 .pos(self.left + 0.006, self.height / 2.)
